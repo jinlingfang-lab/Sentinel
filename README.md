@@ -7,7 +7,7 @@ never tell you which application caused that total, which host it talked to, or
 whether it went through the proxy at all. Sentinel watches the core's own
 connection table once a second and keeps the answer.
 
-![dashboard](docs/gui-live.png)
+![dashboard](docs/screenshot-dashboard.png)
 
 ```
 Python 3.13 · Windows · Tkinter + Pillow · SQLite · MIT · no runtime dependencies
@@ -43,6 +43,10 @@ forgets them the moment they close. Sentinel records all three axes together:
 - **Records** — the same accounting over today / week / month / year, filterable
   by process or host and by proxied or direct, sortable, exportable to CSV.
 - **Settings** — collector interval, quota, theme, close-to-tray behaviour.
+
+| Records | Settings |
+| --- | --- |
+| ![records](docs/screenshot-records.png) | ![settings](docs/screenshot-settings.png) |
 
 Everything is drawn on a Tkinter canvas with Pillow: shapes are rendered at 4×
 and downsampled, text is drawn by Pillow rather than Tk so it stays crisp on

@@ -1,0 +1,5 @@
+# No third-party dependencies: everything is standard library.
+# Pillow is optional, and only used by `gui --screenshot` for self-checking the UI.
+#
+#   python -m sentinel daemon
+#   python -m sentinel gui

@@ -1,0 +1,22 @@
+# runtime data (database, config, lock) - never commit
+.data/
+%LOCALAPPDATA%/
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+build_tools/
+.build/
+.venv/
+
+# machine-specific launchers (absolute paths)
+sentinel.lnk
+启动 sentinel.bat
+启动 sentinel.vbs
+
+# editor noise
+.vscode/
+.idea/
+*.log

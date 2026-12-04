@@ -18,7 +18,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox, simpledialog
 
-from . import config, store, tray as tray_mod
+from . import billing, config, store, tray as tray_mod
 
 W, H = 1080, 620
 NAV_TOP = 140
@@ -211,12 +211,13 @@ def load_snapshot(demo: bool = False) -> dict:
         proxied_bytes, _ = store.totals(db, days=1, proxied_only=True)
         live = store.get_live(db)
         stale = bool(live.get("stale", True))
+        official = billing.read()
         settings = config.load_config()
         quota = float(settings.get("quota_gb", 80))
         if not month_bytes and not today_bytes:
             return dict(month=0.0, quota=quota, today=0.0, proxied=0.0,
                         down=0.0, up=0.0, connections=live["connections"],
-                        stale=stale, top=[], hours=[0.0] * 24)
+                        stale=stale, top=[], hours=[0.0] * 24, official=official)
 
         top_rows = store.top_by(db, "process", days=1, limit=5)
         hosts = store.top_by(db, "host", days=1, limit=5)
@@ -232,7 +233,8 @@ def load_snapshot(demo: bool = False) -> dict:
         return dict(month=month_bytes / 1024 ** 3, quota=quota,
                     today=today_bytes / 1024 ** 3, proxied=proxied_bytes / 1024 ** 3,
                     down=live["down_bps"] / 1024 ** 2, up=live["up_bps"] / 1024 ** 2,
-                    connections=live["connections"], stale=stale, top=top, hours=hours)
+                    connections=live["connections"], stale=stale, top=top, hours=hours,
+                    official=official)
     finally:
         db.close()
 
@@ -1138,28 +1140,46 @@ class App(tk.Tk):
         self.page_header("仪表盘", "0.4 秒前更新", status)
 
         self.card(X0, 52, XR, 124)
-        month_value, month_unit = fmt_amount(data["month"] * 1024 ** 3)
-        today_value, today_unit = fmt_amount(data["today"] * 1024 ** 3)
+        official = data.get("official") or {}
+        if official:
+            used_gb = official["used"]
+            total_gb = official["total"]
+            left_gb = official["left"]
+            month_label = "本月 · 官方"
+        else:
+            used_gb = data["month"] * 1024 ** 3
+            total_gb = data["quota"] * 1024 ** 3
+            left_gb = max(total_gb - used_gb, 0.0)
+            month_label = "本机本月"
+        used_value, used_unit = fmt_amount(used_gb)
+        if total_gb >= 1024 ** 3 and abs(total_gb / 1024 ** 3 - round(total_gb / 1024 ** 3)) < 0.005:
+            total_value, total_unit = f"{round(total_gb / 1024 ** 3)}", "GB"
+        else:
+            total_value, total_unit = fmt_amount(total_gb)
+        left_value, left_unit = fmt_amount(left_gb)
 
-        # left block: month against the plan
-        self.txt(X0 + 18, 60, "本月", 10, LIGHT["sub"])
-        self.txt(X0 + 18, 76, month_value, 22, LIGHT["text"], bold=True)
-        month_width = self.measure(month_value, 22)
-        unit_x = X0 + 18 + month_width + 7
-        self.txt(unit_x, 94, month_unit, 10, LIGHT["sub"])
-        quota_x = unit_x + self.measure(month_unit, 10) + 12
-        self.txt(quota_x, 94, f"/ {data['quota']:.0f} GB", 10, LIGHT["sub"])
-        bar_left = quota_x + self.measure(f"/ {data['quota']:.0f} GB", 10) + 16
-        bar_left = max(bar_left, X0 + 210)
-        bar_right = min(bar_left + 150, X0 + 430)
-        self.bar(bar_left, 98, bar_right, 105,
-                 data["month"] / max(data["quota"], 1), LIGHT["accent"])
-        left_value, left_unit = fmt_amount(max(data["quota"] - data["month"], 0) * 1024 ** 3)
-        self.txt(bar_left, 110, f"剩余 {left_value} {left_unit}", 9, LIGHT["faint"])
+        # left block: official plan usage when the client exposes it
+        self.txt(X0 + 18, 60, month_label, 10, LIGHT["sub"])
+        self.txt(X0 + 18, 76, used_value, 22, LIGHT["text"], bold=True)
+        unit_x = X0 + 18 + self.measure(used_value, 22) + 7
+        self.txt(unit_x, 94, used_unit, 10, LIGHT["sub"])
+        quota_text = f"/ {total_value} {total_unit}"
+        quota_x = unit_x + self.measure(used_unit, 10) + 12
+        self.txt(quota_x, 94, quota_text, 10, LIGHT["sub"])
+        bar_left = max(quota_x + self.measure(quota_text, 10) + 16, X0 + 250)
+        bar_right = min(bar_left + 150, X0 + 470)
+        self.bar(bar_left, 98, bar_right, 105, used_gb / max(total_gb, 1), LIGHT["accent"])
+        tail = f"剩余 {left_value} {left_unit}"
+        if official:
+            tail += f" · {official.get('days_left', 0)} 天后到期"
+            if official.get("reset_day"):
+                tail += f" · {official['reset_day']} 号重置"
+        self.txt(bar_left, 110, tail, 9, LIGHT["faint"])
 
-        # right block: today, split by outbound
+        # right block: today, split by outbound (always local measurement)
         today_x = bar_right + 34
-        self.txt(today_x, 60, "今日", 10, LIGHT["sub"])
+        today_value, today_unit = fmt_amount(data["today"] * 1024 ** 3)
+        self.txt(today_x, 60, "今日 · 本机", 10, LIGHT["sub"])
         self.txt(today_x, 76, today_value, 22, LIGHT["text"], bold=True)
         today_unit_x = today_x + self.measure(today_value, 22) + 7
         self.txt(today_unit_x, 94, today_unit, 10, LIGHT["sub"])
@@ -1169,10 +1189,12 @@ class App(tk.Tk):
         self.txt(split_x, 78, f"代理 {proxied_value} {proxied_unit}", 9, LIGHT["accent"])
         self.txt(split_x, 96, f"直连 {direct_value} {direct_unit}", 9, LIGHT["direct"])
 
-        if self.settings.get("quota_set"):
+        if official:
+            pass                      # the plan comes from the client itself
+        elif self.settings.get("quota_set"):
             self.txt(XR - 18, 64,
-                     f"本月额度 {data['month'] / max(data['quota'], 1) * 100:.0f}%",
-                     10, LIGHT["sub"], anchor="ne")
+                     f"本机本月 {data['month'] / max(data['quota'], 1) * 100:.0f}% · 非计费口径",
+                     10, LIGHT["faint"], anchor="ne")
         else:
             self.txt(XR - 18, 64, "设置套餐额度 →", 10, LIGHT["accent"], anchor="ne")
             self.hit(XR - 150, 54, XR - 10, 76, lambda: self.ask_quota(first_run=True))

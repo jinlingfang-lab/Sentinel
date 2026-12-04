@@ -17,9 +17,13 @@ def ensure_daemon() -> str:
     flags = 0
     if sys.platform == "win32":
         flags = 0x00000008 | 0x08000000        # DETACHED_PROCESS | CREATE_NO_WINDOW
+    # a frozen build has no "-m sentinel" form: sys.executable is sentinel.exe itself
+    if getattr(sys, "frozen", False):
+        command = [sys.executable, "daemon", "--quiet"]
+    else:
+        command = [sys.executable, "-m", "sentinel", "daemon", "--quiet"]
     try:
-        subprocess.Popen([sys.executable, "-m", "sentinel", "daemon", "--quiet"],
-                         close_fds=True, creationflags=flags,
+        subprocess.Popen(command, close_fds=True, creationflags=flags,
                          cwd=str(config.data_dir().parent))
         return "started"
     except Exception as exc:

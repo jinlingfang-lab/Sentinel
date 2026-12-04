@@ -210,12 +210,13 @@ def load_snapshot(demo: bool = False) -> dict:
         today_bytes, _ = store.totals(db, days=1)
         proxied_bytes, _ = store.totals(db, days=1, proxied_only=True)
         live = store.get_live(db)
+        stale = bool(live.get("stale", True))
         settings = config.load_config()
         quota = float(settings.get("quota_gb", 80))
         if not month_bytes and not today_bytes:
             return dict(month=0.0, quota=quota, today=0.0, proxied=0.0,
                         down=0.0, up=0.0, connections=live["connections"],
-                        top=[], hours=[0.0] * 24)
+                        stale=stale, top=[], hours=[0.0] * 24)
 
         top_rows = store.top_by(db, "process", days=1, limit=5)
         hosts = store.top_by(db, "host", days=1, limit=5)
@@ -231,7 +232,7 @@ def load_snapshot(demo: bool = False) -> dict:
         return dict(month=month_bytes / 1024 ** 3, quota=quota,
                     today=today_bytes / 1024 ** 3, proxied=proxied_bytes / 1024 ** 3,
                     down=live["down_bps"] / 1024 ** 2, up=live["up_bps"] / 1024 ** 2,
-                    connections=live["connections"], top=top, hours=hours)
+                    connections=live["connections"], stale=stale, top=top, hours=hours)
     finally:
         db.close()
 
@@ -1099,8 +1100,11 @@ class App(tk.Tk):
             self._draw_text(46, middle, label, 12, colour, active, "w")
 
         self.canvas.create_line(16, H - 44, RAIL - 16, H - 44, fill=LIGHT["track"])
-        self.canvas.create_oval(16, H - 32, 23, H - 25, fill=LIGHT["ok"], width=0)
-        self.txt(29, H - 34, "运行中 · 1s", 8, LIGHT["sub"])
+        alive = not self.data.get("stale", True)
+        self.canvas.create_oval(16, H - 32, 23, H - 25,
+                                fill=LIGHT["ok"] if alive else LIGHT["danger"], width=0)
+        self.txt(29, H - 34, "采集中" if alive else "采集器未运行", 8,
+                 LIGHT["sub"] if alive else LIGHT["danger"])
 
     def draw_nav_icon(self, index, x, y, colour):
         if index == 0:
@@ -1125,30 +1129,45 @@ class App(tk.Tk):
 
     def draw_dashboard(self):
         data = self.data
-        status = ("⚠ 数据库不可用" if data.get("error")
-                  else "mihomo · 规则模式 · 随动节点")
+        if data.get("error"):
+            status = "数据库不可用"
+        elif data.get("stale", True):
+            status = "采集器未运行 · 数据已停止更新"
+        else:
+            status = "mihomo · 规则模式 · 随动节点 · 本机统计"
         self.page_header("仪表盘", "0.4 秒前更新", status)
 
-        self.card(X0, 52, XR, 118)
+        self.card(X0, 52, XR, 124)
         month_value, month_unit = fmt_amount(data["month"] * 1024 ** 3)
         today_value, today_unit = fmt_amount(data["today"] * 1024 ** 3)
 
-        self.txt(X0 + 18, 64, "本月", 10, LIGHT["sub"])
-        self.txt(X0 + 18, 76, month_value, 20, LIGHT["text"], bold=True)
-        self.txt(X0 + 80, 88, month_unit, 10, LIGHT["sub"])
-        self.txt(X0 + 116, 86, f"/ {data['quota']:.0f} GB", 10, LIGHT["sub"])
-        self.bar(X0 + 176, 90, X0 + 330, 96, data["month"] / max(data["quota"], 1),
-                 LIGHT["accent"])
+        # left block: month against the plan
+        self.txt(X0 + 18, 60, "本月", 10, LIGHT["sub"])
+        self.txt(X0 + 18, 76, month_value, 22, LIGHT["text"], bold=True)
+        month_width = self.measure(month_value, 22)
+        unit_x = X0 + 18 + month_width + 7
+        self.txt(unit_x, 94, month_unit, 10, LIGHT["sub"])
+        quota_x = unit_x + self.measure(month_unit, 10) + 12
+        self.txt(quota_x, 94, f"/ {data['quota']:.0f} GB", 10, LIGHT["sub"])
+        bar_left = quota_x + self.measure(f"/ {data['quota']:.0f} GB", 10) + 16
+        bar_left = max(bar_left, X0 + 210)
+        bar_right = min(bar_left + 150, X0 + 430)
+        self.bar(bar_left, 98, bar_right, 105,
+                 data["month"] / max(data["quota"], 1), LIGHT["accent"])
         left_value, left_unit = fmt_amount(max(data["quota"] - data["month"], 0) * 1024 ** 3)
-        self.txt(X0 + 176, 100, f"剩余 {left_value} {left_unit}", 9, LIGHT["faint"])
+        self.txt(bar_left, 110, f"剩余 {left_value} {left_unit}", 9, LIGHT["faint"])
 
-        self.txt(X0 + 360, 64, "今日", 10, LIGHT["sub"])
-        self.txt(X0 + 360, 76, today_value, 20, LIGHT["text"], bold=True)
-        self.txt(X0 + 402, 88, today_unit, 10, LIGHT["sub"])
+        # right block: today, split by outbound
+        today_x = bar_right + 34
+        self.txt(today_x, 60, "今日", 10, LIGHT["sub"])
+        self.txt(today_x, 76, today_value, 22, LIGHT["text"], bold=True)
+        today_unit_x = today_x + self.measure(today_value, 22) + 7
+        self.txt(today_unit_x, 94, today_unit, 10, LIGHT["sub"])
+        split_x = today_unit_x + self.measure(today_unit, 10) + 22
         proxied_value, proxied_unit = fmt_amount(data["proxied"] * 1024 ** 3)
         direct_value, direct_unit = fmt_amount((data["today"] - data["proxied"]) * 1024 ** 3)
-        self.txt(X0 + 446, 80, f"代理 {proxied_value} {proxied_unit}", 9, LIGHT["accent"])
-        self.txt(X0 + 446, 96, f"直连 {direct_value} {direct_unit}", 9, LIGHT["direct"])
+        self.txt(split_x, 78, f"代理 {proxied_value} {proxied_unit}", 9, LIGHT["accent"])
+        self.txt(split_x, 96, f"直连 {direct_value} {direct_unit}", 9, LIGHT["direct"])
 
         if self.settings.get("quota_set"):
             self.txt(XR - 18, 64,
@@ -1214,7 +1233,7 @@ class App(tk.Tk):
                 # nothing sampled yet: leave the plot empty instead of drawing a
                 # flat line that reads like a real measurement
                 middle = (top + bottom) / 2
-                self.txt(X0 + 60, middle - 10, "等待采样…", 10, LIGHT["faint"])
+                self.txt(X0 + 120, middle - 10, "等待采样…", 10, LIGHT["faint"])
             else:
                 poly = [X0 + 60, bottom] + down + [690 - 18, bottom]
                 self.canvas.create_polygon(poly, fill="#DCE8FF", width=0)

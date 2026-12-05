@@ -1,0 +1,47 @@
+# Changelog
+
+Version numbers follow the release tags. The binary in a release is a
+`--onedir` build: keep `_internal\` next to `sentinel.exe`.
+
+## 0.2.1 — 2026-12-05
+
+- All three pages rebuilt on the Apple HIG type scale, palette and 4-point
+  spacing grid: nothing renders below 12 px, body text is 13–17, the plan number
+  is 34. Dark mode now uses a base surface (`#0E0E11`) and a raised card surface
+  (`#1F1F24`) instead of two near-identical greys.
+- Collector liveness has a single source of truth. The settings page used to
+  claim "running" while the rail footer said "not running"; both now read the
+  same staleness flag.
+- Settings shows the real package version instead of a hardcoded string.
+- Screenshots are captured off-screen (`PrintWindow`), so building and testing
+  never puts a window on top of other work.
+
+## 0.2.0 — 2026-12-05
+
+- **Plan usage comes from the provider, not from arithmetic.** Bytes counted
+  locally can never match the invoice — the provider also counts other devices
+  and traffic from before this app started. `sentinel/billing.py` reads the four
+  whitelisted fields in the proxy client's own cached `subscription_info`
+  (used / total / days remaining / reset day) and the dashboard shows that
+  number as the headline, with the local breakdown next to it.
+- Four fields only. That state file also holds the account e-mail, password and
+  subscription URL; none of those is copied, logged or cached.
+- When the client exposes nothing, the headline falls back to local accounting
+  and is labelled `本机本月 · 非计费口径`, so the two can never be confused.
+
+## 0.1.1 — 2026-12-04
+
+- **Fixed: the collector never started in the frozen build.** The daemon was
+  launched as `python -m sentinel daemon`, which is invalid for `sentinel.exe`,
+  so the window opened onto an empty database. The command is now frozen-aware.
+- Fixed: the month and today figures overlapped their unit labels.
+- The UI now says so when data stops arriving instead of showing a stale number
+  with no hint.
+
+## 0.1.0 — 2026-12-03
+
+First public build. Per-process / per-host / per-outbound accounting in SQLite,
+dashboard, records, settings, tray icon and a real taskbar entry.
+
+Known defect in this build: the collector does not start in the packaged
+executable (see 0.1.1). Do not use 0.1.0.

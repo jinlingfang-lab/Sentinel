@@ -13,17 +13,24 @@ connection table once a second and keeps the answer.
 Python 3.13 · Windows · Tkinter + Pillow · SQLite · MIT · no runtime dependencies
 ```
 
+**Latest build: [v0.2.1](../../releases/latest)** · [Changelog](CHANGELOG.md) — do not
+use v0.1.0, its collector never starts.
+
 ---
 
 ## The problem
 
 If you pay for a metered proxy plan — say 80 GB a month — the client gives you a
-number and nothing else. Two questions stay open, and both cost real money:
+number and nothing else. Three questions stay open, and all of them cost real
+money:
 
 1. **Which process spent it?** Browser, video client, an updater running at 3 a.m.
 2. **Did it go through the proxy?** Traffic matched to `DIRECT` is free; traffic
    through a node counts against the plan. A domestic CDN quietly routed through
    a Hong Kong node burns quota for nothing.
+3. **What does the provider think I have left?** A local counter will never agree
+   with the invoice: the provider also counts your phone and traffic from before
+   this app was running. Estimating it only produces a second, wrong number.
 
 Windows' own *Data usage* page knows the per-application totals but not hosts, and
 it cannot see the proxy boundary. The proxy client knows the connections but
@@ -35,14 +42,20 @@ forgets them the moment they close. Sentinel records all three axes together:
 | host | `urllmage.cc`, `youtube.com` |
 | outbound | `HK-01 · GEOSITE:youtube` (proxied) vs `DIRECT · GEOIP:CN` |
 
+The headline number is not estimated. It is read from the provider's own answer,
+cached by the client (see *How it works*), and the local accounting sits next to
+it so you can see *why* the number moved.
+
 ## What it does
 
-- **Dashboard** — month-to-date against your quota, today's total split into
-  proxied and direct, a 60-second live curve with an auto-scaling axis, and the
-  top five consumers for the day.
+- **Dashboard** — the provider's plan usage as the headline (used / total, days
+  left, reset day), today's local total split into proxied and direct, a
+  60-second live curve with an auto-scaling axis, and the top five consumers for
+  the day.
 - **Records** — the same accounting over today / week / month / year, filterable
   by process or host and by proxied or direct, sortable, exportable to CSV.
-- **Settings** — collector interval, quota, theme, close-to-tray behaviour.
+- **Settings** — collector interval, theme, close-to-tray behaviour, and a manual
+  plan size used only when the client exposes no official figures.
 
 | Records | Settings |
 | --- | --- |
@@ -56,9 +69,11 @@ high-DPI displays without colour fringing.
 
 ### Prebuilt binary
 
-Download `sentinel.exe` from [Releases](../../releases), put it anywhere and run
-it. The collector starts with the window; there is no installer and no
-administrator prompt. Data lives in `%LOCALAPPDATA%\Sentinel\`.
+Download `Sentinel-<version>-win64.zip` from [Releases](../../releases/latest),
+unzip it anywhere and run `sentinel.exe`. Keep `_internal\` next to the
+executable — it is a `--onedir` build. The collector starts with the window;
+there is no installer and no administrator prompt. Data lives in
+`%LOCALAPPDATA%\Sentinel\`.
 
 ### From source
 
@@ -100,6 +115,7 @@ sentinel/
   store.py       SQLite: hourly(day, hour, process, host, chain, bytes)
   daemon.py      background collector, one instance via an OS file lock
   gui.py         canvas UI: dashboard / records / settings
+  billing.py     the provider's plan usage, read from the client's own cache
   tray.py        Shell_NotifyIcon tray icon
   cli.py         command line entry point
 ```
@@ -124,6 +140,26 @@ attaches to it.
 **Direct vs proxied** is decided from the connection's `chains`: an empty chain
 means the connection never entered the proxy, otherwise the last node counts as
 proxied.
+
+### Plan usage comes from the client, not from arithmetic
+
+Bytes counted locally can never match the provider's invoice. So the headline is
+not an estimate: clients built the common way (Bitz Net 1.6.x and several
+siblings) cache the provider's answer in
+`%APPDATA%\bitz_net\vortex.json`:
+
+```json
+"subscription_info": {
+  "quotaUsed": 1675316562, "quotaTotal": 85899345920,
+  "daysRemaining": 187, "resetDay": 5, "plan_name": "…"
+}
+```
+
+`sentinel/billing.py` reads **four whitelisted fields** and nothing else. That
+same file also holds the account e-mail, password and subscription URL; none of
+them is copied, logged or cached. When the file is absent the headline falls
+back to local accounting and is labelled `本机本月 · 非计费口径`, so a local
+guess can never masquerade as an invoice.
 
 ## Data and privacy
 
@@ -153,7 +189,11 @@ Controller* in the client if it is off.
 - Hosts that are reached by IP only show up with an empty host field.
 - Traffic that bypasses the core entirely (for example a TUN-less direct route)
   is invisible to this design by definition.
-- Your plan size is not exposed by the local API and has to be entered once.
+- The official plan figure is a snapshot: it is only as fresh as the last time
+  the client refreshed its own subscription. Refresh there and this window
+  follows within a second.
+- Clients that do not cache `subscription_info` get the manual plan size and a
+  `本机统计` label instead of an official number.
 
 ## Roadmap
 

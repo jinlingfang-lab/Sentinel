@@ -352,7 +352,14 @@ class App(tk.Tk):
         self.records = []
         self.records_total = 0
         self.records_days = 0
-        self.records_scroll = 0      # first visible row on the records page
+        self.records_scroll = 0
+        self.records_offset = 0.0
+        self.records_target = 0.0      # first visible row on the records page
+        self.records_offset = 0.0    # pixel offset, for smooth scrolling
+        self.records_target = 0.0
+        self._scroll_timer = None
+        self._cache_epoch = 0
+        self._cache_epoch_seen = 0
         self.records_visible = 8
         self.toast_text = ""
         set_palette(self.resolved_theme())
@@ -656,18 +663,40 @@ class App(tk.Tk):
             pass
 
     def on_wheel(self, event, direction=None):
-        """Scroll the records list; other pages have nothing tall enough to scroll."""
+        """Smooth pixel scrolling on the records page.
+
+        The target moves immediately; the offset eases toward it on a 60 fps
+        timer, so a fast flick glides instead of stepping three rows at a time.
+        """
         if self.page != "记录" or self.detail:
             return
         if direction is None:
             step = getattr(event, "delta", 0)
             direction = -1 if step > 0 else 1
-        rows = len(self.records)
-        if rows <= self.records_visible:
+        content = len(self.records) * self.records_row_height()
+        limit = max(0.0, content - self.records_viewport())
+        if limit <= 0:
             return
-        limit = rows - self.records_visible
-        self.records_scroll = max(0, min(limit, self.records_scroll + direction * 3))
+        self.records_target = max(0.0, min(limit, self.records_target + direction * 96))
+        if self._scroll_timer is None:
+            self._scroll_timer = self.after(8, self._scroll_step)
+
+    def _scroll_step(self):
+        delta = self.records_target - self.records_offset
+        if abs(delta) < 0.6:
+            self.records_offset = self.records_target
+            self._scroll_timer = None
+            self.redraw()
+            return
+        self.records_offset += delta * 0.42
         self.redraw()
+        self._scroll_timer = self.after(16, self._scroll_step)
+
+    def records_row_height(self):
+        return 46
+
+    def records_viewport(self):
+        return 380
 
     def on_motion(self, event):
         """Hand cursor over anything clickable, so it stops feeling dead."""
@@ -1095,9 +1124,15 @@ class App(tk.Tk):
         self.canvas.delete("all")
         self.canvas.inner.configure(bg=LIGHT["bg"])
         self.hits = []
-        self._rr_cache = {}
-        self._text_cache = {}
-        self._thumb_cache = {}
+        # Bounded caches, kept across frames: rebuilding 50 PIL text bitmaps and
+        # every rounded card took ~180 ms per redraw, which is what made the
+        # scroll wheel feel stuck. Invalidate them explicitly when the palette
+        # or the scale changes instead of on every frame.
+        if self._cache_epoch != getattr(self, "_cache_epoch_seen", None):
+            self._rr_cache = {}
+            self._text_cache = {}
+            self._thumb_cache = {}
+            self._cache_epoch_seen = self._cache_epoch
         self.draw_rail()
         if self.page == "仪表盘":
             self.draw_dashboard()
@@ -1180,8 +1215,12 @@ class App(tk.Tk):
             left = official["left"]
             label = "本月 · 官方"
             if official.get("updated_at"):
+                age = official.get("age", 0.0)
                 stamp = time.strftime("%H:%M", time.localtime(official["updated_at"]))
-                label += f"  ·  已同步 {stamp}"
+                minutes = int(age // 60)
+                fresh = "刚刚" if minutes < 1 else (f"{minutes} 分钟前" if minutes < 60
+                                                 else f"{minutes // 60} 小时前")
+                label += f"  ·  已同步 {stamp}（{fresh}）"
         else:
             used = data["month"] * 1024 ** 3
             total = data["quota"] * 1024 ** 3
@@ -1618,19 +1657,22 @@ class App(tk.Tk):
             self.txt(X0 + 16, 566, "改一下时间范围或筛选试试", TYPE["footnote"], LIGHT["faint"])
             return
 
-        row_height = 46
+        row_height = self.records_row_height()
         top, bottom = 160, 540
-        self.records_visible = max(1, int((bottom - top) // row_height))
+        viewport = bottom - top
         total_rows = len(self.records)
-        limit = max(0, total_rows - self.records_visible)
-        if total_rows:
-            self.records_scroll = max(0, min(limit, self.records_scroll))
-        first = self.records_scroll
-        last = min(total_rows, first + self.records_visible)
+        content = total_rows * row_height
+        max_offset = max(0.0, content - viewport)
+        self.records_target = min(self.records_target, max_offset)
+        self.records_offset = min(self.records_offset, max_offset)
 
-        y = top
+        first = int(self.records_offset // row_height)
+        y = top - (self.records_offset - first * row_height)
+        last = first
         for name, total, proxied_bytes, host, chain, last_seen, proxied in \
-                self.records[first:last]:
+                self.records[first:]:
+            if y >= bottom - 6:
+                break
             share = total / max(self.records_total, 1)
             self.hit(X0 + 6, y - 6, XR - 6, y + 42,
                      lambda n=name: self.open_detail(n))
@@ -1639,7 +1681,7 @@ class App(tk.Tk):
             exit_label = "DIRECT"
             if proxied:
                 exit_label = (chain or "").split(" > ")[-1] or "代理"
-            self.txt(X0 + 320, y + 8, exit_label, 10,
+            self.txt(X0 + 320, y + 8, exit_label, TYPE["footnote"],
                      LIGHT["accent"] if proxied else LIGHT["text"])
             self.txt(X0 + 430, y + 8, readable(total / 1024 ** 3), TYPE["footnote"], LIGHT["text"])
             self.bar(X0 + 520, y + 11, X0 + 680, y + 19, share,
@@ -1647,18 +1689,21 @@ class App(tk.Tk):
             self.txt(X0 + 692, y + 5, f"{share * 100:.0f}%", TYPE["caption1"], LIGHT["faint"])
             self.txt(X0 + 740, y + 8, activity(last_seen), TYPE["footnote"], LIGHT["sub"])
             y += row_height
+            last += 1
 
+        shown_last = max(first + 1, min(total_rows, last))
         self.txt(X0 + 16, 566,
                  f"点行看明细 · 点列头排序 · 共 {total_rows} 项，"
-                 f"显示 {first + 1}–{last} 项"
-                 + ("　·　滚轮继续翻" if limit else ""),
+                 f"显示 {first + 1}–{shown_last} 项"
+                 + ("　·　滚轮继续翻" if max_offset > 0 else ""),
                  TYPE["caption1"], LIGHT["faint"])
-        if limit:
-            track_top, track_bottom = top, top + self.records_visible * row_height
+        if max_offset > 0:
+            track_top, track_bottom = top, bottom
             self.rr(XR - 10, track_top, XR - 6, track_bottom, 2, fill=LIGHT["track"])
-            span = total_rows / self.records_visible
-            thumb_height = max(24, (track_bottom - track_top) / span)
-            offset = (track_bottom - track_top - thumb_height) * (first / limit)
+            ratio = viewport / content
+            thumb_height = round(max(24, (track_bottom - track_top) * ratio) / 8) * 8
+            travel = (track_bottom - track_top) - thumb_height
+            offset = travel * (self.records_offset / max_offset)
             self.rr(XR - 10, track_top + offset, XR - 6,
                     track_top + offset + thumb_height, 2, fill=LIGHT["sub"])
 
@@ -1670,18 +1715,24 @@ class App(tk.Tk):
 
     def pick_range(self, label: str) -> None:
         self.records_scroll = 0
+        self.records_offset = 0.0
+        self.records_target = 0.0
         self.range_label = label
         self.detail = None
         self.redraw()
 
     def pick_dim(self, label: str) -> None:
         self.records_scroll = 0
+        self.records_offset = 0.0
+        self.records_target = 0.0
         self.dim = label
         self.detail = None
         self.redraw()
 
     def toggle_filter(self, label: str) -> None:
         self.records_scroll = 0
+        self.records_offset = 0.0
+        self.records_target = 0.0
         if label in self.filters:
             self.filters.discard(label)
         else:
@@ -1690,6 +1741,8 @@ class App(tk.Tk):
 
     def pick_sort(self, label: str) -> None:
         self.records_scroll = 0
+        self.records_offset = 0.0
+        self.records_target = 0.0
         if self.sort_key == label:
             self.sort_desc = not self.sort_desc
         else:

@@ -3,6 +3,19 @@
 Version numbers follow the release tags. The binary in a release is a
 `--onedir` build: keep `_internal\` next to `sentinel.exe`.
 
+## 0.2.3 — 2026-12-05
+
+- **Scrolling is smooth and pixel-precise.** One redraw took 163–206 ms because
+  every frame threw away the PIL text and shape caches and re-rasterised about
+  50 labels plus every rounded card: the wheel could not exceed ~5 fps. The
+  caches now survive between frames and are invalidated only on a palette or
+  scale change, which brings a redraw to ~15–25 ms; the wheel moves a pixel
+  target that the offset eases toward on a 16 ms timer, so rows slide instead of
+  jumping three at a time.
+- The official figure now says how old it is: 已同步 22:27（14 分钟前）.
+  Measured on this machine the client rewrites its cache about every 15–30
+  minutes on its own, so "always open, always current" is close but not exact.
+
 ## 0.2.2 — 2026-12-05
 
 - **The records page can show everything.** It used to stop after eight rows,

@@ -1790,7 +1790,7 @@ class App(tk.Tk):
         self.txt(824, 432, "365 天记录将全部删除", TYPE["caption1"], LIGHT["danger"])
 
         self.txt(X0, 496,
-                 "sentinel · MIT License · github.com/jinlingfang-lab/flow-sentinel",
+                 "sentinel · MIT License · github.com/jinlingfang-lab/Sentinel",
                  10, LIGHT["sub"])
         self.txt(X0, 518, "读取 Clash / mihomo 兼容内核的控制口", TYPE["caption1"], LIGHT["faint"])
         self.local_text = 1.0

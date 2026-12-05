@@ -1,6 +1,7 @@
 """Configuration and filesystem locations for sentinel."""
 
 import json
+import sys
 import os
 from pathlib import Path
 
@@ -72,3 +73,57 @@ def db_path() -> Path:
 
 def lock_path() -> Path:
     return data_dir() / "daemon.lock"
+
+
+# --- autostart --------------------------------------------------------------
+# A preference alone does nothing. Until 0.2.4 the switch only stored a flag,
+# so "开机自动启动" never started anything; this writes the real run entry.
+
+AUTOSTART_NAME = "Sentinel"
+
+
+def autostart_command() -> list:
+    """How to start the collector silently, for this build."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "daemon", "--quiet"]
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    runner = pythonw if pythonw.exists() else Path(sys.executable)
+    return [str(runner), "-m", "sentinel", "daemon", "--quiet"]
+
+
+def autostart_enabled() -> bool:
+    if sys.platform != "win32":
+        return False
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+            winreg.QueryValueEx(key, AUTOSTART_NAME)
+            return True
+    except OSError:
+        return False
+
+
+def set_autostart(enabled: bool) -> bool:
+    """Returns True when the registry matches the request."""
+    if sys.platform != "win32":
+        return False
+    import winreg
+
+    key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0,
+                            winreg.KEY_SET_VALUE) as key:
+            if enabled:
+                command = " ".join(f'"{part}"' if " " in part else part
+                                   for part in autostart_command())
+                winreg.SetValueEx(key, AUTOSTART_NAME, 0, winreg.REG_SZ, command)
+            else:
+                try:
+                    winreg.DeleteValue(key, AUTOSTART_NAME)
+                except FileNotFoundError:
+                    pass
+        return autostart_enabled() == enabled
+    except OSError:
+        return False

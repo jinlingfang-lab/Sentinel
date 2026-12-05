@@ -863,6 +863,12 @@ class App(tk.Tk):
 
     def set_setting(self, key: str, value) -> None:
         self.settings[key] = value
+        if key == "autostart":
+            # a stored flag alone never started anything: write the run entry
+            if config.set_autostart(bool(value)):
+                self.toast("开机自启已开启" if value else "开机自启已关闭")
+            else:
+                self.toast("开机自启写入失败")
         try:
             config.save_config(self.settings)
         except Exception:

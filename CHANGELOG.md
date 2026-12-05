@@ -3,6 +3,16 @@
 Version numbers follow the release tags. The binary in a release is a
 `--onedir` build: keep `_internal\` next to `sentinel.exe`.
 
+## 0.2.5 — 2026-12-05
+
+- **The autostart switch was fake.** It stored utostart: true in the config
+  and did nothing else, so "开机自动启动" never started anything. It now writes
+  (and removes) a real HKCU\...\CurrentVersion\Run entry that launches
+  sentinel daemon --quiet.
+- The collector now samples the client's subscription cache every 30 s, so
+  sentinel sync can report how often the provider figures actually refresh
+  even when the window has never been opened.
+
 ## 0.2.3 — 2026-12-05
 
 - **Scrolling is smooth and pixel-precise.** One redraw took 163–206 ms because

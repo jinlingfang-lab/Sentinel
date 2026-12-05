@@ -8,7 +8,6 @@ __pycache__/
 build/
 dist/
 build_tools/
-.build/
 .venv/
 
 # machine-specific launchers (absolute paths)
@@ -20,19 +19,9 @@ sentinel.lnk
 .vscode/
 .idea/
 *.log
-# design drafts and one-off captures stay out of the repository
-docs/design-*.png
-docs/mock-*.png
-docs/flat-*.png
-docs/final-*.png
-docs/zoom-*.png
-docs/logo-*.png
-docs/app-*.png
-docs/gui-*.png
-docs/records-light.png
-docs/toast-*.png
-docs/slide-frames.png
-docs/live-now.png
-docs/exe-check.png
-docs/desktop-check.png
-docs/screenshot-*.png.tmp
+
+# only the three product screenshots under docs/ are committed
+docs/*.png
+!docs/screenshot-dashboard.png
+!docs/screenshot-records.png
+!docs/screenshot-settings.png

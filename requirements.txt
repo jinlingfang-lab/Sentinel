@@ -1,5 +1,8 @@
-# No third-party dependencies: everything is standard library.
-# Pillow is optional, and only used by `gui --screenshot` for self-checking the UI.
+# Pillow draws the anti-aliased shapes and the text in the GUI, so the window
+# needs it. The prebuilt binary bundles it; running from source does not.
+Pillow>=10
+
+# Everything else is the standard library.
 #
 #   python -m sentinel daemon
 #   python -m sentinel gui

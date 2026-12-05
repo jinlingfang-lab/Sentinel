@@ -10,7 +10,7 @@ connection table once a second and keeps the answer.
 ![dashboard](docs/screenshot-dashboard.png)
 
 ```
-Python 3.13 · Windows · Tkinter + Pillow · SQLite · MIT · no runtime dependencies
+Python 3.13 · Windows · Tkinter + Pillow · SQLite · MIT · one dependency: Pillow
 ```
 
 **Latest build: [v0.2.1](../../releases/latest)** · [Changelog](CHANGELOG.md) — do not
@@ -83,14 +83,15 @@ cd Sentinel
 python -m sentinel gui        # opens the window, starts the collector
 ```
 
-No third-party packages are required to run. Pillow is used only for the
-anti-aliased rendering and is bundled in the frozen build.
+Pillow is the only runtime dependency: it draws the anti-aliased shapes and the
+text. It is bundled in the prebuilt binary, so a download needs nothing else.
 
 ### Build the executable yourself
 
 ```powershell
 pip install pyinstaller
-python build.py               # writes dist\sentinel.exe
+python build.py               # writes dist\sentinel\sentinel.exe (onedir, what the releases ship)
+python build.py --onefile     # writes dist\sentinel.exe (single file, slower start)
 ```
 
 ## Usage
@@ -199,7 +200,7 @@ Controller* in the client if it is off.
 
 - Per-node latency from `/proxies`
 - Rules-level breakdown (which rule spent the quota)
-- Autostart entry and a proper installer
+- A proper installer (the release is a zip you unzip by hand)
 - A backend that works without a proxy API (process totals only)
 
 ## License

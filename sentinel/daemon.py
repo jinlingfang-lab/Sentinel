@@ -4,7 +4,7 @@ import sys
 import time
 import urllib.error
 
-from . import collector, config, store
+from . import billing, collector, config, store
 
 
 def acquire_lock():
@@ -52,6 +52,10 @@ def run(duration: float = 0.0, quiet: bool = False) -> int:
                 connections, down, up = accountant.poll()
                 errors = 0
                 polls += 1
+                # the client has no log of its own refreshes: read its cache
+                # periodically so the interval can be measured later
+                if polls % 30 == 1:
+                    billing.read()
                 if not quiet and polls % 30 == 0:
                     days, _ = store.totals(db, days=1)
                     print(

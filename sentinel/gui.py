@@ -26,15 +26,16 @@ RAIL = 128
 X0 = 150
 XR = W - 22
 
-LIGHT = dict(bg="#F5F5F7", rail="#ECECEF", card="#FFFFFF", text="#1D1D1F",
-             sub="#86868B", faint="#A1A1A6", accent="#2F6FEB", accent_soft="#E8EFFF",
-             direct="#8E8E93", track="#E8E8ED", danger="#D9534F", ok="#30D158",
-             overlay="#F7F8FA", axis="#D8D8DE", thumb="#FFFFFF")
+LIGHT = dict(bg="#F2F2F7", rail="#FFFFFF", card="#FFFFFF", text="#1D1D1F",
+             sub="#6E6E73", faint="#8E8E93", accent="#0071E3", accent_soft="#E5F0FF",
+             direct="#8E8E93", track="#E5E5EA", danger="#FF3B30", ok="#34C759",
+             overlay="#F2F2F7", axis="#D1D1D6", thumb="#FFFFFF")
 
-DARK = dict(bg="#1C1C20", rail="#242429", card="#2A2A31", text="#F2F2F5",
-            sub="#9A9AA3", faint="#6E6E77", accent="#4F86F7", accent_soft="#22304F",
-            direct="#8E8E93", track="#3A3A43", danger="#FF6B66", ok="#30D158",
-            overlay="#32323B", axis="#3A3A43", thumb="#4C4C57")
+# dark: a base surface and a raised surface, not two similar greys (HIG: dark mode)
+DARK = dict(bg="#0E0E11", rail="#17171B", card="#1F1F24", text="#F5F5F7",
+            sub="#A1A1AA", faint="#86868F", accent="#0A84FF", accent_soft="#12335E",
+            direct="#8E8E93", track="#2C2C33", danger="#FF453A", ok="#32D74B",
+            overlay="#26262C", axis="#2F2F36", thumb="#4A4A54")
 
 _BASE = dict(LIGHT)
 
@@ -48,6 +49,15 @@ FONT = "Microsoft YaHei UI"
 SWITCH_DEFAULTS = {"topmost": True, "close_quits": False, "autostart": False}
 
 UI_TEXT = 1.15   # global text bump; every label goes through this
+
+# HIG Dynamic Type, "Large" (default) column — points map 1:1 to design units.
+# Caption 2 (11) is the documented floor; nothing here goes below it.
+TYPE = {
+    "large": 34, "title1": 28, "title2": 22, "title3": 20,
+    "headline": 17, "body": 17, "callout": 16, "subhead": 15,
+    "footnote": 13, "caption1": 12, "caption2": 11,
+}
+SPACE = 4  # every gap is a multiple of 4
 
 DEMO = dict(
     month=42.6, quota=80.0, today=6.2, proxied=1.9,
@@ -1099,13 +1109,13 @@ class App(tk.Tk):
                 self.rr(8, top, RAIL - 8, top + 30, 15, fill=LIGHT["accent_soft"])
             colour = LIGHT["accent"] if active else LIGHT["sub"]
             self.draw_nav_icon(index, 22, middle - 8, colour)
-            self._draw_text(46, middle, label, 12, colour, active, "w")
+            self._draw_text(46, middle, label, TYPE["subhead"], colour, active, "w")
 
         self.canvas.create_line(16, H - 44, RAIL - 16, H - 44, fill=LIGHT["track"])
         alive = not self.data.get("stale", True)
         self.canvas.create_oval(16, H - 32, 23, H - 25,
                                 fill=LIGHT["ok"] if alive else LIGHT["danger"], width=0)
-        self.txt(29, H - 34, "采集中" if alive else "采集器未运行", 8,
+        self.txt(29, H - 34, "采集中" if alive else "采集器未运行", TYPE["caption1"],
                  LIGHT["sub"] if alive else LIGHT["danger"])
 
     def draw_nav_icon(self, index, x, y, colour):
@@ -1120,11 +1130,12 @@ class App(tk.Tk):
             self.canvas.create_oval(x + 6, y + 6, x + 10, y + 10, fill=colour, width=0)
 
     def page_header(self, title, subtitle="", status=""):
-        self.txt(X0, 14, title, 22, LIGHT["text"], bold=True)
+        self.txt(X0, 12, title, TYPE["title1"], LIGHT["text"], bold=True)
         if subtitle:
-            self.txt(X0 + 96, 24, subtitle, 10, LIGHT["faint"])
+            self.txt(X0 + self.measure(title, TYPE["title1"]) + 14, 26, subtitle,
+                     TYPE["footnote"], LIGHT["faint"])
         if status:
-            self.txt(XR - 62, 22, status, 10, LIGHT["sub"], anchor="ne")
+            self.txt(XR - 20, 22, status, TYPE["footnote"], LIGHT["sub"], anchor="ne")
         if getattr(self, "frameless", False):
             self.glyph("min", XR - 38, 22, 14)
             self.glyph("close", XR - 15, 22, 13)
@@ -1136,92 +1147,97 @@ class App(tk.Tk):
         elif data.get("stale", True):
             status = "采集器未运行 · 数据已停止更新"
         else:
-            status = "mihomo · 规则模式 · 随动节点 · 本机统计"
-        self.page_header("仪表盘", "0.4 秒前更新", status)
+            status = "mihomo · 规则模式 · 本机统计"
+        self.page_header("仪表盘", "每 1 秒采样一次", status)
 
-        self.card(X0, 52, XR, 124)
+        # ---------- plan usage: the one number the provider validates ----------
+        top, bottom = 74, 190
+        self.card(X0, top, XR, bottom)
+        pad = 20
         official = data.get("official") or {}
         if official:
-            used_gb = official["used"]
-            total_gb = official["total"]
-            left_gb = official["left"]
-            month_label = "本月 · 官方"
+            used = official["used"]
+            total = official["total"]
+            left = official["left"]
+            label = "本月 · 官方"
         else:
-            used_gb = data["month"] * 1024 ** 3
-            total_gb = data["quota"] * 1024 ** 3
-            left_gb = max(total_gb - used_gb, 0.0)
-            month_label = "本机本月"
-        used_value, used_unit = fmt_amount(used_gb)
-        if total_gb >= 1024 ** 3 and abs(total_gb / 1024 ** 3 - round(total_gb / 1024 ** 3)) < 0.005:
-            total_value, total_unit = f"{round(total_gb / 1024 ** 3)}", "GB"
-        else:
-            total_value, total_unit = fmt_amount(total_gb)
-        left_value, left_unit = fmt_amount(left_gb)
+            used = data["month"] * 1024 ** 3
+            total = data["quota"] * 1024 ** 3
+            left = max(total - used, 0)
+            label = "本机本月"
 
-        # left block: official plan usage when the client exposes it
-        self.txt(X0 + 18, 60, month_label, 10, LIGHT["sub"])
-        self.txt(X0 + 18, 76, used_value, 22, LIGHT["text"], bold=True)
-        unit_x = X0 + 18 + self.measure(used_value, 22) + 7
-        self.txt(unit_x, 94, used_unit, 10, LIGHT["sub"])
+        used_value, used_unit = fmt_amount(used)
+        if total >= 1024 ** 3 and abs(total / 1024 ** 3 - round(total / 1024 ** 3)) < 0.005:
+            total_value, total_unit = f"{round(total / 1024 ** 3)}", "GB"
+        else:
+            total_value, total_unit = fmt_amount(total)
+        left_value, left_unit = fmt_amount(left)
+
+        x = X0 + pad
+        self.txt(x, top + 16, label, TYPE["footnote"], LIGHT["sub"])
+        self.txt(x, top + 34, used_value, TYPE["large"], LIGHT["text"], bold=True)
+        unit_x = x + self.measure(used_value, TYPE["large"]) + 8
+        self.txt(unit_x, top + 62, used_unit, TYPE["subhead"], LIGHT["sub"])
         quota_text = f"/ {total_value} {total_unit}"
-        quota_x = unit_x + self.measure(used_unit, 10) + 12
-        self.txt(quota_x, 94, quota_text, 10, LIGHT["sub"])
-        bar_left = max(quota_x + self.measure(quota_text, 10) + 16, X0 + 250)
-        bar_right = min(bar_left + 150, X0 + 470)
-        self.bar(bar_left, 98, bar_right, 105, used_gb / max(total_gb, 1), LIGHT["accent"])
+        self.txt(unit_x + self.measure(used_unit, TYPE["subhead"]) + 12, top + 62,
+                 quota_text, TYPE["subhead"], LIGHT["sub"])
+
+        bar_x2 = x + 320
+        self.bar(x, top + 82, bar_x2, top + 88, used / max(total, 1), LIGHT["accent"])
         tail = f"剩余 {left_value} {left_unit}"
         if official:
             tail += f" · {official.get('days_left', 0)} 天后到期"
             if official.get("reset_day"):
                 tail += f" · {official['reset_day']} 号重置"
-        self.txt(bar_left, 110, tail, 9, LIGHT["faint"])
+        self.txt(x, top + 96, tail, TYPE["footnote"], LIGHT["faint"])
 
-        # right block: today, split by outbound (always local measurement)
-        today_x = bar_right + 34
+        # today's local measurement sits to the right, one step down the scale
+        today_x = XR - 344
         today_value, today_unit = fmt_amount(data["today"] * 1024 ** 3)
-        self.txt(today_x, 60, "今日 · 本机", 10, LIGHT["sub"])
-        self.txt(today_x, 76, today_value, 22, LIGHT["text"], bold=True)
-        today_unit_x = today_x + self.measure(today_value, 22) + 7
-        self.txt(today_unit_x, 94, today_unit, 10, LIGHT["sub"])
-        split_x = today_unit_x + self.measure(today_unit, 10) + 22
+        self.txt(today_x, top + 16, "今日 · 本机", TYPE["footnote"], LIGHT["sub"])
+        self.txt(today_x, top + 34, today_value, TYPE["title1"], LIGHT["text"], bold=True)
+        today_unit_x = today_x + self.measure(today_value, TYPE["title1"]) + 8
+        self.txt(today_unit_x, top + 56, today_unit, TYPE["footnote"], LIGHT["sub"])
+        split_x = today_unit_x + 64
         proxied_value, proxied_unit = fmt_amount(data["proxied"] * 1024 ** 3)
         direct_value, direct_unit = fmt_amount((data["today"] - data["proxied"]) * 1024 ** 3)
-        self.txt(split_x, 78, f"代理 {proxied_value} {proxied_unit}", 9, LIGHT["accent"])
-        self.txt(split_x, 96, f"直连 {direct_value} {direct_unit}", 9, LIGHT["direct"])
-
-        if official:
-            pass                      # the plan comes from the client itself
-        elif self.settings.get("quota_set"):
-            self.txt(XR - 18, 64,
-                     f"本机本月 {data['month'] / max(data['quota'], 1) * 100:.0f}% · 非计费口径",
-                     10, LIGHT["faint"], anchor="ne")
-        else:
-            self.txt(XR - 18, 64, "设置套餐额度 →", 10, LIGHT["accent"], anchor="ne")
-            self.hit(XR - 150, 54, XR - 10, 76, lambda: self.ask_quota(first_run=True))
-        if self.demo:
-            self.txt(XR - 18, 84, "峰值 15:00 · 2.7 GB", 10, LIGHT["faint"], anchor="ne")
+        self.txt(split_x, top + 40, f"代理 {proxied_value} {proxied_unit}",
+                 TYPE["caption1"], LIGHT["accent"])
+        self.txt(split_x, top + 60, f"直连 {direct_value} {direct_unit}",
+                 TYPE["caption1"], LIGHT["direct"])
 
         self.draw_chart_card()
         self.draw_top5()
         self.draw_legend()
 
     def draw_chart_card(self):
-        self.card(X0, 130, 690, 596)
+        top, bottom = 206, 596
+        self.card(X0, top, 690, bottom)
         live = self.chart_mode == "live"
-        self.txt(X0 + 18, 144, "实时速率" if live else "最近 24 小时", 11, LIGHT["sub"])
-
+        self.txt(X0 + 20, top + 12, "实时速率" if live else "最近 24 小时",
+                 TYPE["headline"], LIGHT["text"], bold=True)
         self._seg = self.segmented("chart", ["实时", "24 小时"], 0 if live else 1,
-                                   x=0, y=140, on_pick=self.pick_chart,
-                                   height=26, size=10, align="right", right=690 - 18)
+                                   x=0, y=top + 10, on_pick=self.pick_chart,
+                                   height=28, size=TYPE["footnote"], align="right",
+                                   right=690 - 20)
 
-        top, bottom = 232, 520
+        plot_top, plot_bottom = top + 124, bottom - 40
+        plot_left, plot_right = X0 + 72, 690 - 22
+
         if live:
-            self.txt(X0 + 18, 172, f"{self.data['down']:.1f}", 30, LIGHT["text"], bold=True)
-            self.txt(X0 + 92, 190, "MB/s", 10, LIGHT["sub"])
-            self.txt(X0 + 18, 214, "下行", 9, LIGHT["accent"])
-            self.txt(X0 + 156, 170, f"{self.data['up']:.1f}", 18, LIGHT["text"], bold=True)
-            self.txt(X0 + 204, 184, "MB/s", 9, LIGHT["sub"])
-            self.txt(X0 + 156, 204, "上行", 9, LIGHT["direct"])
+            down_text = f"{self.data['down']:.1f}"
+            up_text = f"{self.data['up']:.1f}"
+            self.txt(X0 + 20, top + 46, "下行", TYPE["caption1"], LIGHT["accent"])
+            self.txt(X0 + 20, top + 62, down_text, TYPE["large"], LIGHT["text"], bold=True)
+            self.txt(X0 + 20 + self.measure(down_text, TYPE["large"]) + 8,
+                     top + 90, "MB/s", TYPE["footnote"], LIGHT["sub"])
+
+            up_x = X0 + 132
+            self.txt(up_x, top + 46, "上行", TYPE["caption1"], LIGHT["direct"])
+            self.txt(up_x, top + 62, up_text, TYPE["title2"], LIGHT["text"], bold=True)
+            self.txt(up_x + self.measure(up_text, TYPE["title2"]) + 6,
+                     top + 88, "MB/s", TYPE["caption1"], LIGHT["sub"])
+
 
             samples = []
             if self.demo:
@@ -1239,53 +1255,110 @@ class App(tk.Tk):
             step, lines, axis_max = axis_for(peak)
             for index in range(lines + 1):
                 value = step * index
-                y = bottom - value / axis_max * (bottom - top)
-                self.canvas.create_line(X0 + 60, y, 690 - 18, y,
+                y = plot_bottom - value / axis_max * (plot_bottom - plot_top)
+                self.canvas.create_line(plot_left, y, plot_right, y,
                                         fill=LIGHT["axis"] if index == 0 else LIGHT["track"])
-                label = f"{value:g}" if step >= 1 else f"{value:.1f}"
-                self.txt(X0 + 64, y - 7, label, 8, LIGHT["faint"], anchor="ne")
+                text = f"{value:g}" if step >= 1 else f"{value:.1f}"
+                self.txt(plot_left - 8, y - 7, text, TYPE["caption2"], LIGHT["faint"],
+                         anchor="ne")
 
-            span = 690 - 18 - X0 - 60
+            span = plot_right - plot_left
             down, up = [], []
             for i, (dv, uv) in enumerate(samples):
-                x = X0 + 60 + i * (span / max(len(samples) - 1, 1))
-                down += [x, bottom - min(max(0.0, dv), axis_max) / axis_max * (bottom - top)]
-                up += [x, bottom - min(max(0.0, uv), axis_max) / axis_max * (bottom - top)]
+                px = plot_left + i * (span / max(len(samples) - 1, 1))
+                down += [px, plot_bottom - min(max(0.0, dv), axis_max)
+                         / axis_max * (plot_bottom - plot_top)]
+                up += [px, plot_bottom - min(max(0.0, uv), axis_max)
+                       / axis_max * (plot_bottom - plot_top)]
             if len(down) < 4:
-                # nothing sampled yet: leave the plot empty instead of drawing a
-                # flat line that reads like a real measurement
-                middle = (top + bottom) / 2
-                self.txt(X0 + 120, middle - 10, "等待采样…", 10, LIGHT["faint"])
+                self.txt(plot_left + 12, (plot_top + plot_bottom) / 2 - 8,
+                         "等待采样…", TYPE["footnote"], LIGHT["faint"])
             else:
-                poly = [X0 + 60, bottom] + down + [690 - 18, bottom]
-                self.canvas.create_polygon(poly, fill="#DCE8FF", width=0)
+                poly = [plot_left, plot_bottom] + down + [plot_right, plot_bottom]
+                self.canvas.create_polygon(poly, fill=LIGHT["accent_soft"], width=0)
                 self.canvas.create_line(*down, fill=LIGHT["accent"], width=2)
                 self.canvas.create_line(*up, fill=LIGHT["direct"], width=1)
-            self.txt(X0 + 18, 542, "最近 60 秒 · 每 1 秒采样 · 无插值", 9, LIGHT["faint"])
-            self.txt(690 - 18, 542, "单位 MB/s · 下行 ─  上行 ─", 9, LIGHT["faint"],
-                     anchor="ne")
+            self.txt(X0 + 20, bottom - 24, "最近 60 秒 · 无插值", TYPE["caption1"],
+                     LIGHT["faint"])
+            self.txt(690 - 20, bottom - 24, "MB/s · 下行 — 上行 —", TYPE["caption1"],
+                     LIGHT["faint"], anchor="ne")
         else:
-            self.txt(X0 + 18, 172, f"{self.data['today']:.1f}", 30, LIGHT["text"], bold=True)
-            self.txt(X0 + 78, 188, "GB", 10, LIGHT["sub"])
-            if self.demo:
-                self.txt(X0 + 120, 178, "峰值 15:00 · 2.7 GB", 10, LIGHT["sub"])
-            hours_peak = max((self.data["hours"] or [0]) + [0.05])
-            step, lines, axis_max = axis_for(hours_peak)
+            today_value, today_unit = fmt_amount(self.data["today"] * 1024 ** 3)
+            self.txt(X0 + 20, top + 44, today_value, TYPE["large"], LIGHT["text"],
+                     bold=True)
+            self.txt(X0 + 20 + self.measure(today_value, TYPE["large"]) + 8,
+                     top + 74, today_unit, TYPE["footnote"], LIGHT["sub"])
+            if not any(self.data["hours"]):
+                self.txt(X0 + 20, top + 96, "还没有小时数据", TYPE["footnote"],
+                         LIGHT["faint"])
+                return
+            peak = max(self.data["hours"] + [0.05])
+            step, lines, axis_max = axis_for(peak)
             for index in range(lines + 1):
                 value = step * index
-                y = bottom - value / axis_max * (bottom - top)
-                self.canvas.create_line(X0 + 60, y, 690 - 18, y,
+                y = plot_bottom - value / axis_max * (plot_bottom - plot_top)
+                self.canvas.create_line(plot_left, y, plot_right, y,
                                         fill=LIGHT["axis"] if index == 0 else LIGHT["track"])
-                label = f"{value:g}" if step >= 1 else f"{value:.2f}"
-                self.txt(X0 + 64, y - 7, label, 8, LIGHT["faint"], anchor="ne")
-            if not any(self.data["hours"]):
-                self.txt(X0 + 18, 260, "还没有小时数据", 10, LIGHT["faint"])
-                return
+                text = f"{value:g}" if step >= 1 else f"{value:.2f}"
+                self.txt(plot_left - 8, y - 7, text, TYPE["caption2"], LIGHT["faint"],
+                         anchor="ne")
+            slot = (plot_right - plot_left) / 24
             for hour, value in enumerate(self.data["hours"]):
-                x = X0 + 64 + hour * ((690 - 18 - X0 - 76) / 24)
-                height = max(3, min(value, axis_max) / axis_max * (bottom - top))
-                self.rr(x, bottom - height, x + 12, bottom, 3, fill=LIGHT["accent"])
-            self.txt(X0 + 18, 542, "按小时聚合 · 悬停显示具体数值", 9, LIGHT["faint"])
+                bx = plot_left + hour * slot
+                height = max(3, min(value, axis_max) / axis_max * (plot_bottom - plot_top))
+                self.rr(bx, plot_bottom - height, bx + slot - 3, plot_bottom, 3,
+                        fill=LIGHT["accent"])
+            self.txt(X0 + 20, bottom - 24, "按小时聚合", TYPE["caption1"], LIGHT["faint"])
+
+    def draw_top5(self):
+        top, bottom = 206, 482
+        self.card(702, top, XR, bottom)
+        self.txt(702 + 20, top + 16, "今天谁在吃流量", TYPE["headline"],
+                 LIGHT["text"], bold=True)
+        self.txt(XR - 20, top + 18, "全部 →", TYPE["footnote"], LIGHT["accent"],
+                 anchor="ne")
+        self.hit(XR - 76, top + 6, XR - 12, top + 34, self.goto_records)
+        if not self.data.get("top"):
+            self.txt(702 + 20, top + 60, "今天还没有记录", TYPE["footnote"],
+                     LIGHT["faint"])
+            self.txt(702 + 20, top + 84, "采集器跑起来后这里会出现排行",
+                     TYPE["caption1"], LIGHT["faint"])
+            return
+        y = top + 44
+        for name, host, size, share, proxied in self.data["top"][:5]:
+            self.txt(702 + 20, y, name, TYPE["subhead"], LIGHT["text"], bold=True)
+            self.txt(XR - 20, y + 1, readable(size), TYPE["footnote"], LIGHT["sub"],
+                     anchor="ne")
+            self.txt(702 + 20, y + 20, host or "—", TYPE["caption1"], LIGHT["faint"])
+            self.txt(XR - 20, y + 20, f"{share * 100:.0f}%", TYPE["caption1"],
+                     LIGHT["faint"], anchor="ne")
+            self.bar(702 + 20, y + 34, XR - 20, y + 38, share,
+                     LIGHT["accent"] if proxied else LIGHT["direct"])
+            y += 46
+
+    def draw_legend(self):
+        top, bottom = 494, 608
+        self.card(702, top, XR, bottom)
+        self.txt(702 + 20, top + 12, "出口分布", TYPE["subhead"], LIGHT["text"],
+                 bold=True)
+        data = self.data
+        total_value, total_unit = fmt_amount(data["today"] * 1024 ** 3)
+        self.txt(XR - 20, top + 16, f"今日 {total_value} {total_unit}",
+                 TYPE["caption1"], LIGHT["faint"], anchor="ne")
+        ratio = data["proxied"] / max(data["today"], 0.01)
+        self.bar(702 + 20, top + 34, XR - 20, top + 40, ratio, LIGHT["accent"])
+        proxied_value, proxied_unit = fmt_amount(data["proxied"] * 1024 ** 3)
+        direct_value, direct_unit = fmt_amount((data["today"] - data["proxied"]) * 1024 ** 3)
+        self.txt(702 + 20, top + 50, "代理", TYPE["footnote"], LIGHT["accent"])
+        self.txt(XR - 20, top + 50,
+                 f"{proxied_value} {proxied_unit} · {ratio * 100:.1f}%",
+                 TYPE["footnote"], LIGHT["sub"], anchor="ne")
+        self.txt(702 + 20, top + 70, "直连", TYPE["footnote"], LIGHT["direct"])
+        self.txt(XR - 20, top + 70,
+                 f"{direct_value} {direct_unit} · {(1 - ratio) * 100:.1f}%",
+                 TYPE["footnote"], LIGHT["sub"], anchor="ne")
+        self.txt(702 + 20, top + 88, "蓝＝走代理（计费）　灰＝直连", TYPE["caption1"],
+                 LIGHT["faint"])
 
     def measure(self, text: str, size: float) -> float:
         from PIL import ImageFont
@@ -1447,48 +1520,6 @@ class App(tk.Tk):
     def pick_chart(self, index: int) -> None:
         self.chart_mode = "live" if index == 0 else "24h"
 
-    def draw_top5(self):
-        box = (702, 130, XR, 440)
-        self.card(*box)
-        self.txt(box[0] + 16, 144, "今天谁在吃流量", 11, LIGHT["sub"])
-        self.txt(box[2] - 16, 144, "全部 →", 10, LIGHT["accent"], anchor="ne")
-        self.hit(box[2] - 62, 136, box[2] - 12, 158, self.goto_records)
-        if not self.data.get("top"):
-            self.txt(box[0] + 16, 200, "今天还没有记录", 11, LIGHT["faint"])
-            self.txt(box[0] + 16, 220, "daemon 跑起来后这里会出现排行", 9, LIGHT["faint"])
-            return
-        y = 168
-        for name, host, size, share, proxied in self.data["top"][:5]:
-            self.txt(box[0] + 16, y, name, 12, LIGHT["text"], bold=True)
-            self.txt(box[2] - 16, y + 2, readable(size), 10, LIGHT["sub"], anchor="ne")
-            self.txt(box[0] + 16, y + 20, host or "—", 10, "#6B6B70")
-            self.txt(box[2] - 16, y + 20, f"{share * 100:.0f}%", 9, LIGHT["faint"],
-                     anchor="ne")
-            self.bar(box[0] + 16, y + 40, box[2] - 16, y + 44, share,
-                     LIGHT["accent"] if proxied else LIGHT["direct"])
-            y += 56
-
-    def draw_legend(self):
-        box = (702, 452, XR, 596)
-        self.card(*box)
-        self.txt(box[0] + 16, 466, "出口分布", 11, LIGHT["sub"])
-        data = self.data
-        total_value, total_unit = fmt_amount(data["today"] * 1024 ** 3)
-        self.txt(box[2] - 16, 466, f"今日 {total_value} {total_unit}", 10,
-                 LIGHT["faint"], anchor="ne")
-        ratio = data["proxied"] / max(data["today"], 0.01)
-        self.bar(box[0] + 16, 492, box[2] - 16, 502, ratio, LIGHT["accent"])
-        proxied_value, proxied_unit = fmt_amount(data["proxied"] * 1024 ** 3)
-        direct_value, direct_unit = fmt_amount((data["today"] - data["proxied"]) * 1024 ** 3)
-        self.txt(box[0] + 16, 510, "代理", 9, LIGHT["accent"])
-        self.txt(box[0] + 150, 510, f"{proxied_value} {proxied_unit} · {ratio * 100:.1f}%",
-                 9, LIGHT["sub"])
-        self.txt(box[0] + 16, 534, "直连", 9, LIGHT["direct"])
-        self.txt(box[0] + 150, 534,
-                 f"{direct_value} {direct_unit} · {(1 - ratio) * 100:.1f}%",
-                 9, LIGHT["sub"])
-        self.txt(box[0] + 16, 566, "蓝=走代理，灰=直连", 9, LIGHT["faint"])
-
     def draw_records(self):
         self.page_header("记录", f"数据覆盖 {self.records_days} 天", "mihomo · 规则模式")
 
@@ -1585,7 +1616,7 @@ class App(tk.Tk):
                      LIGHT["accent"] if proxied else LIGHT["direct"])
             self.txt(X0 + 692, y + 5, f"{share * 100:.0f}%", 9, LIGHT["faint"])
             self.txt(X0 + 740, y + 8, activity(last_seen), 10, LIGHT["sub"])
-            y += 50
+            y += 46
             shown += 1
 
         self.txt(X0 + 16, 566,
@@ -1654,7 +1685,7 @@ class App(tk.Tk):
             self.txt(X0 + 420, y, readable(size / 1024 ** 3), 10, LIGHT["sub"])
             self.bar(X0 + 520, y + 5, X0 + 700, y + 12, share, LIGHT["accent"])
             self.txt(X0 + 712, y, f"{share * 100:.0f}%", 9, LIGHT["faint"])
-            y += 44
+            y += 46
 
     def close_detail(self) -> None:
         self.detail = None

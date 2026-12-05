@@ -352,6 +352,8 @@ class App(tk.Tk):
         self.records = []
         self.records_total = 0
         self.records_days = 0
+        self.records_scroll = 0      # first visible row on the records page
+        self.records_visible = 8
         self.toast_text = ""
         set_palette(self.resolved_theme())
 
@@ -360,6 +362,9 @@ class App(tk.Tk):
         self.bind("<Escape>", lambda _e: self._minimize())
         self.bind("<Control-q>", lambda _e: self.quit_app())
         self.protocol("WM_DELETE_WINDOW", self.close_window)
+        self.canvas.bind("<MouseWheel>", self.on_wheel)
+        self.canvas.bind("<Button-4>", lambda e: self.on_wheel(e, 1))
+        self.canvas.bind("<Button-5>", lambda e: self.on_wheel(e, -1))
         self.canvas.bind("<Button-1>", self.on_click)
         self.canvas.bind("<B1-Motion>", self.on_drag)
         self.canvas.bind("<Motion>", self.on_motion)
@@ -650,6 +655,20 @@ class App(tk.Tk):
         except Exception:
             pass
 
+    def on_wheel(self, event, direction=None):
+        """Scroll the records list; other pages have nothing tall enough to scroll."""
+        if self.page != "记录" or self.detail:
+            return
+        if direction is None:
+            step = getattr(event, "delta", 0)
+            direction = -1 if step > 0 else 1
+        rows = len(self.records)
+        if rows <= self.records_visible:
+            return
+        limit = rows - self.records_visible
+        self.records_scroll = max(0, min(limit, self.records_scroll + direction * 3))
+        self.redraw()
+
     def on_motion(self, event):
         """Hand cursor over anything clickable, so it stops feeling dead."""
         x, y = event.x / self.s, event.y / self.s
@@ -845,7 +864,7 @@ class App(tk.Tk):
             elif self.filters == {"直连"}:
                 proxied = False
             column = "process" if self.dim == "进程" else "host"
-            rows = store.table_rows(db, column, days=days, proxied=proxied, limit=40)
+            rows = store.table_rows(db, column, days=days, proxied=proxied, limit=400)
             self.records = [tuple(row) + (row[2] > row[1] / 2,) for row in rows]
             total, recorded = store.totals(db, days=days, proxied_only=(proxied is True))
             self.records_total = total or 1
@@ -1160,6 +1179,9 @@ class App(tk.Tk):
             total = official["total"]
             left = official["left"]
             label = "本月 · 官方"
+            if official.get("updated_at"):
+                stamp = time.strftime("%H:%M", time.localtime(official["updated_at"]))
+                label += f"  ·  已同步 {stamp}"
         else:
             used = data["month"] * 1024 ** 3
             total = data["quota"] * 1024 ** 3
@@ -1596,11 +1618,19 @@ class App(tk.Tk):
             self.txt(X0 + 16, 566, "改一下时间范围或筛选试试", TYPE["footnote"], LIGHT["faint"])
             return
 
-        y = 160
-        shown = 0
-        for name, total, proxied_bytes, host, chain, last_seen, proxied in self.records:
-            if y > 516:
-                break
+        row_height = 46
+        top, bottom = 160, 540
+        self.records_visible = max(1, int((bottom - top) // row_height))
+        total_rows = len(self.records)
+        limit = max(0, total_rows - self.records_visible)
+        if total_rows:
+            self.records_scroll = max(0, min(limit, self.records_scroll))
+        first = self.records_scroll
+        last = min(total_rows, first + self.records_visible)
+
+        y = top
+        for name, total, proxied_bytes, host, chain, last_seen, proxied in \
+                self.records[first:last]:
             share = total / max(self.records_total, 1)
             self.hit(X0 + 6, y - 6, XR - 6, y + 42,
                      lambda n=name: self.open_detail(n))
@@ -1616,12 +1646,21 @@ class App(tk.Tk):
                      LIGHT["accent"] if proxied else LIGHT["direct"])
             self.txt(X0 + 692, y + 5, f"{share * 100:.0f}%", TYPE["caption1"], LIGHT["faint"])
             self.txt(X0 + 740, y + 8, activity(last_seen), TYPE["footnote"], LIGHT["sub"])
-            y += 46
-            shown += 1
+            y += row_height
 
         self.txt(X0 + 16, 566,
-                 f"点行看明细 · 点列头排序 · 共 {len(self.records)} 项，显示 {shown} 项",
-                 10, LIGHT["faint"])
+                 f"点行看明细 · 点列头排序 · 共 {total_rows} 项，"
+                 f"显示 {first + 1}–{last} 项"
+                 + ("　·　滚轮继续翻" if limit else ""),
+                 TYPE["caption1"], LIGHT["faint"])
+        if limit:
+            track_top, track_bottom = top, top + self.records_visible * row_height
+            self.rr(XR - 10, track_top, XR - 6, track_bottom, 2, fill=LIGHT["track"])
+            span = total_rows / self.records_visible
+            thumb_height = max(24, (track_bottom - track_top) / span)
+            offset = (track_bottom - track_top - thumb_height) * (first / limit)
+            self.rr(XR - 10, track_top + offset, XR - 6,
+                    track_top + offset + thumb_height, 2, fill=LIGHT["sub"])
 
     def goto_records(self) -> None:
         self.page = "记录"
@@ -1630,16 +1669,19 @@ class App(tk.Tk):
         self.redraw()
 
     def pick_range(self, label: str) -> None:
+        self.records_scroll = 0
         self.range_label = label
         self.detail = None
         self.redraw()
 
     def pick_dim(self, label: str) -> None:
+        self.records_scroll = 0
         self.dim = label
         self.detail = None
         self.redraw()
 
     def toggle_filter(self, label: str) -> None:
+        self.records_scroll = 0
         if label in self.filters:
             self.filters.discard(label)
         else:
@@ -1647,6 +1689,7 @@ class App(tk.Tk):
         self.redraw()
 
     def pick_sort(self, label: str) -> None:
+        self.records_scroll = 0
         if self.sort_key == label:
             self.sort_desc = not self.sort_desc
         else:

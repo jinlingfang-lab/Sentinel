@@ -50,13 +50,17 @@ def main(argv: list[str]) -> int:
     print(" ".join(args))
     pyi.run(args)
 
-    exe = DIST / ("sentinel.exe" if os.name == "nt" else "sentinel")
-    if not onefile:
-        exe = exe / ("sentinel.exe" if os.name == "nt" else "sentinel")
+    name = "sentinel.exe" if os.name == "nt" else "sentinel"
+    exe = DIST / name if onefile else DIST / "sentinel" / name
     if not exe.exists():
-        print("build failed: no executable produced", file=sys.stderr)
+        print(f"build failed: {exe} was not produced", file=sys.stderr)
         return 1
-    print(f"built {exe}")
+    if onefile:
+        print(f"built {exe} ({exe.stat().st_size / 1024 ** 2:.1f} MB, single file)")
+    else:
+        total = sum(f.stat().st_size for f in (DIST / "sentinel").rglob("*") if f.is_file())
+        print(f"built {exe} ({exe.stat().st_size / 1024 ** 2:.1f} MB, "
+              f"{total / 1024 ** 2:.1f} MB with _internal)")
     return 0
 
 

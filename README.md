@@ -53,7 +53,8 @@ it so you can see *why* the number moved.
   60-second live curve with an auto-scaling axis, and the top five consumers for
   the day.
 - **Records** — the same accounting over today / week / month / year, filterable
-  by process or host and by proxied or direct, sortable, exportable to CSV.
+  by process or host and by proxied or direct, sortable, scrollable to the last
+  row, exportable to CSV.
 - **Settings** — collector interval, theme, close-to-tray behaviour, and a manual
   plan size used only when the client exposes no official figures.
 

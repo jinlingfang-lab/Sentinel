@@ -3,6 +3,18 @@
 Version numbers follow the release tags. The binary in a release is a
 `--onedir` build: keep `_internal\` next to `sentinel.exe`.
 
+## 0.2.2 — 2026-12-05
+
+- **The records page can show everything.** It used to stop after eight rows,
+  so anything below that sorted position was unreachable. The list now scrolls
+  with the wheel, carries a slim scrollbar, says 共 N 项 · 显示 a–b, and reads
+  up to 400 rows instead of 40. Changing range, dimension, filter or sort jumps
+  back to the top.
+- **The official figure shows when it was synced** (本月 · 官方 · 已同步 22:01).
+  With the client running in the background its cache refreshes on its own, so
+  the number the window shows is the one the provider just handed out.
+- Settings footer pointed at the old repository name (low-sentinel).
+
 ## 0.2.1 — 2026-12-05
 
 - All three pages rebuilt on the Apple HIG type scale, palette and 4-point

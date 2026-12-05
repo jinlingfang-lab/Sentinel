@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+import time
 
 from . import __version__, config, daemon, store
 
@@ -90,6 +91,38 @@ def set_config(key: str, value: str) -> None:
     print(f"{key} = {parsed}")
 
 
+def print_sync(every: bool = False) -> None:
+    """Report when the proxy client refreshed its cached subscription figures."""
+    from . import billing
+
+    info = billing.read()
+    if not info:
+        print("没有找到客户的订阅缓存（或用 SENTINEL_BILLING_FILE 指定）")
+        return
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(info["updated_at"]))
+    age = info["age"]
+    minutes = int(age // 60)
+    freshness = "刚刚" if minutes < 1 else f"{minutes} 分钟前"
+    print(f"客户端缓存：{stamp}（{freshness}）")
+    print(f"已用 {info['used'] / 1024 ** 3:.2f} GB / {info['total'] / 1024 ** 3:.0f} GB"
+          f" · 剩 {info['left'] / 1024 ** 3:.2f} GB"
+          f" · {info['days_left']} 天后到期")
+
+    gaps = billing.sync_intervals()
+    if not gaps:
+        print("\n还没有历史：Sentinel 每读到一次新时间戳就记一行，跑上几小时才能算出间隔。")
+        return
+    gaps_minutes = [gap / 60 for gap in gaps]
+    average = sum(gaps_minutes) / len(gaps_minutes)
+    shortest, longest = min(gaps_minutes), max(gaps_minutes)
+    print(f"\n已记录 {len(gaps) + 1} 次刷新，间隔："
+          f"平均 {average:.0f} 分钟 · 最短 {shortest:.0f} · 最长 {longest:.0f}")
+    if every:
+        print()
+        for gap in gaps_minutes:
+            print(f"  {gap:6.1f} 分钟")
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="sentinel", description=__doc__)
     parser.add_argument("--version", action="version", version=__version__)
@@ -103,6 +136,9 @@ def main(argv=None) -> int:
     p_report.add_argument("--days", type=int, default=None)
     p_report.add_argument("--proxied-only", action="store_true")
     p_report.add_argument("--top", type=int, default=12)
+
+    p_sync = sub.add_parser("sync", help="when the proxy client last refreshed its own cache")
+    p_sync.add_argument("--list", action="store_true", help="one line per observed refresh")
 
     p_config = sub.add_parser("config", help="show or change settings")
     p_config.add_argument("--set", nargs=2, metavar=("KEY", "VALUE"))
@@ -119,6 +155,9 @@ def main(argv=None) -> int:
         return daemon.run(args.duration, args.quiet)
     if args.command == "report":
         print_report(args.days, args.proxied_only, args.top)
+        return 0
+    if args.command == "sync":
+        print_sync(args.list)
         return 0
     if args.command == "config":
         if args.set:

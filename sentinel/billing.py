@@ -60,6 +60,9 @@ def read() -> dict:
     if used < 0 or total <= 0:
         return {}
 
+    mtime = path.stat().st_mtime
+    record_sync(mtime, used)
+
     return {
         "source": source,
         "used": used,
@@ -68,6 +71,52 @@ def read() -> dict:
         "days_left": int(snapshot.get("daysRemaining") or 0),
         "reset_day": int(snapshot.get("resetDay") or 0),
         "plan": str(snapshot.get("plan_name") or ""),
-        "updated_at": path.stat().st_mtime,
-        "age": max(0.0, time.time() - path.stat().st_mtime),
+        "updated_at": mtime,
+        "age": max(0.0, time.time() - mtime),
     }
+
+
+# --- sync history -----------------------------------------------------------
+# The client keeps no log of its own subscription refreshes, so record every
+# change we see. One line per refresh, appended only when the timestamp moves.
+
+def _log_path() -> Path:
+    from . import config
+
+    return Path(config.data_dir()) / "sync-log.jsonl"
+
+
+def record_sync(updated_at: float, used: float) -> None:
+    try:
+        path = _log_path()
+        last = 0.0
+        if path.exists() and path.stat().st_size < 512 * 1024:
+            with path.open("r", encoding="utf-8") as handle:
+                for line in handle:
+                    if '"updated_at"' in line:
+                        last = max(last, float(json.loads(line)["updated_at"]))
+        if abs(updated_at - last) < 1.0:
+            return
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"seen": time.time(), "updated_at": updated_at,
+                                     "used": used}) + "\n")
+    except (OSError, ValueError, KeyError):
+        pass      # the log is a convenience, never a reason to fail a read
+
+
+def sync_intervals(limit: int = 50) -> list:
+    """Seconds between consecutive client refreshes, oldest first."""
+    try:
+        path = _log_path()
+        if not path.exists():
+            return []
+        stamps = []
+        with path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                if '"updated_at"' in line:
+                    stamps.append(json.loads(line)["updated_at"])
+    except (OSError, ValueError):
+        return []
+    stamps = sorted(set(stamps))[-limit:]
+    return [round(b - a, 1) for a, b in zip(stamps, stamps[1:])]
+

@@ -18,7 +18,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox, simpledialog
 
-from . import billing, config, store, tray as tray_mod
+from . import __version__, billing, config, store, tray as tray_mod
 
 W, H = 1080, 620
 NAV_TOP = 140
@@ -1553,7 +1553,7 @@ class App(tk.Tk):
 
         # outbound filter chips
         cursor = X0 + 514
-        self.txt_center(cursor + 12, 72, "筛选", 10, LIGHT["sub"])
+        self.txt_center(cursor + 12, 72, "筛选", TYPE["footnote"], LIGHT["sub"])
         cursor += 44
         for label in ("代理", "直连"):
             width = len(label) * 13 + 18
@@ -1567,16 +1567,16 @@ class App(tk.Tk):
             cursor += width + 8
 
         self.rr(XR - 104, 56, XR, 88, 10, fill=LIGHT["track"])
-        self.txt_center(XR - 52, 72, "导出 CSV", 10, LIGHT["text"])
+        self.txt_center(XR - 52, 72, "导出 CSV", TYPE["footnote"], LIGHT["text"])
         self.hit(XR - 104, 56, XR, 88, self.export_csv)
 
         total_gb = self.records_total / 1024 ** 3
         proxied_gb = sum(row[2] for row in self.records) / 1024 ** 3
-        self.txt(X0, 104, f"总计 {total_gb:.1f} GB", 12, LIGHT["text"], bold=True)
+        self.txt(X0, 104, f"总计 {total_gb:.1f} GB", TYPE["footnote"], LIGHT["text"], bold=True)
         self.txt(X0 + 108, 105,
                  f"代理 {proxied_gb:.1f} GB · 直连 {total_gb - proxied_gb:.1f} GB",
                  10, LIGHT["sub"])
-        self.txt(XR, 105, "单位自动 · 保留 365 天", 10, LIGHT["faint"], anchor="ne")
+        self.txt(XR, 105, "单位自动 · 保留 365 天", TYPE["footnote"], LIGHT["faint"], anchor="ne")
 
         self.card(X0, 126, XR, 596)
         for label, x, width in (("名称", X0 + 16, 300), ("出口", X0 + 320, 100),
@@ -1592,8 +1592,8 @@ class App(tk.Tk):
 
         if not self.records:
             hint = ("还没有记录" if not self.filters else "这个筛选下没有流量")
-            self.txt(X0 + 16, 200, hint, 11, LIGHT["faint"])
-            self.txt(X0 + 16, 566, "改一下时间范围或筛选试试", 10, LIGHT["faint"])
+            self.txt(X0 + 16, 200, hint, TYPE["footnote"], LIGHT["faint"])
+            self.txt(X0 + 16, 566, "改一下时间范围或筛选试试", TYPE["footnote"], LIGHT["faint"])
             return
 
         y = 160
@@ -1604,18 +1604,18 @@ class App(tk.Tk):
             share = total / max(self.records_total, 1)
             self.hit(X0 + 6, y - 6, XR - 6, y + 42,
                      lambda n=name: self.open_detail(n))
-            self.txt(X0 + 16, y, name or "(unknown)", 11, LIGHT["text"], bold=True)
-            self.txt(X0 + 16, y + 18, host or "—", 10, LIGHT["sub"])
+            self.txt(X0 + 16, y, name or "(unknown)", TYPE["footnote"], LIGHT["text"], bold=True)
+            self.txt(X0 + 16, y + 18, host or "—", TYPE["footnote"], LIGHT["sub"])
             exit_label = "DIRECT"
             if proxied:
                 exit_label = (chain or "").split(" > ")[-1] or "代理"
             self.txt(X0 + 320, y + 8, exit_label, 10,
                      LIGHT["accent"] if proxied else LIGHT["text"])
-            self.txt(X0 + 430, y + 8, readable(total / 1024 ** 3), 10, LIGHT["text"])
+            self.txt(X0 + 430, y + 8, readable(total / 1024 ** 3), TYPE["footnote"], LIGHT["text"])
             self.bar(X0 + 520, y + 11, X0 + 680, y + 19, share,
                      LIGHT["accent"] if proxied else LIGHT["direct"])
-            self.txt(X0 + 692, y + 5, f"{share * 100:.0f}%", 9, LIGHT["faint"])
-            self.txt(X0 + 740, y + 8, activity(last_seen), 10, LIGHT["sub"])
+            self.txt(X0 + 692, y + 5, f"{share * 100:.0f}%", TYPE["caption1"], LIGHT["faint"])
+            self.txt(X0 + 740, y + 8, activity(last_seen), TYPE["footnote"], LIGHT["sub"])
             y += 46
             shown += 1
 
@@ -1662,7 +1662,7 @@ class App(tk.Tk):
         name = self.detail
         self.page_header(name, "域名明细", "mihomo · 规则模式")
         self.rr(X0, 52, X0 + 104, 88, 10, fill=LIGHT["track"])
-        self.txt_center(X0 + 52, 70, "← 返回", 11, LIGHT["text"])
+        self.txt_center(X0 + 52, 70, "← 返回", TYPE["footnote"], LIGHT["text"])
         self.hit(X0, 52, X0 + 104, 88, self.close_detail)
 
         hosts = []
@@ -1675,16 +1675,16 @@ class App(tk.Tk):
         total = sum(size for _host, size in hosts) or 1
 
         self.card(X0, 100, XR, 596)
-        self.txt(X0 + 16, 118, "它连过的域名", 12, LIGHT["sub"])
+        self.txt(X0 + 16, 118, "它连过的域名", TYPE["footnote"], LIGHT["sub"])
         y = 152
         if not hosts:
-            self.txt(X0 + 16, y, "这个范围内没有记录", 11, LIGHT["faint"])
+            self.txt(X0 + 16, y, "这个范围内没有记录", TYPE["footnote"], LIGHT["faint"])
         for host, size in hosts:
             share = size / total
-            self.txt(X0 + 16, y, host, 11, LIGHT["text"])
-            self.txt(X0 + 420, y, readable(size / 1024 ** 3), 10, LIGHT["sub"])
+            self.txt(X0 + 16, y, host, TYPE["footnote"], LIGHT["text"])
+            self.txt(X0 + 420, y, readable(size / 1024 ** 3), TYPE["footnote"], LIGHT["sub"])
             self.bar(X0 + 520, y + 5, X0 + 700, y + 12, share, LIGHT["accent"])
-            self.txt(X0 + 712, y, f"{share * 100:.0f}%", 9, LIGHT["faint"])
+            self.txt(X0 + 712, y, f"{share * 100:.0f}%", TYPE["caption1"], LIGHT["faint"])
             y += 46
 
     def close_detail(self) -> None:
@@ -1695,16 +1695,16 @@ class App(tk.Tk):
         return {"今日": 1, "本周": 7, "本月": 30, "一年": 365}.get(self.range_label, 1)
 
     def draw_settings(self):
-        self.page_header("设置", "v0.1.0", "配置文件 config.json")
+        self.page_header("设置", f"v{__version__}", "配置文件 config.json")
         self.local_text = 1.06   # only the body of this page is larger
         cfg = self.settings
 
         # --- collection ---
         self.card(X0, 52, 690, 300)
-        self.txt(X0 + 16, 66, "采集", 11, LIGHT["sub"])
-        self.txt(X0 + 16, 92, "内核控制口", 10, LIGHT["text"])
-        self.txt(674, 92, cfg.get("controller", ""), 9, LIGHT["sub"], anchor="ne")
-        self.txt(X0 + 16, 118, "采集间隔", 10, LIGHT["text"])
+        self.txt(X0 + 16, 66, "采集", TYPE["subhead"], LIGHT["sub"])
+        self.txt(X0 + 16, 92, "内核控制口", TYPE["footnote"], LIGHT["text"])
+        self.txt(674, 92, cfg.get("controller", ""), TYPE["caption1"], LIGHT["sub"], anchor="ne")
+        self.txt(X0 + 16, 118, "采集间隔", TYPE["footnote"], LIGHT["text"])
         cursor = X0 + 140
         current_interval = float(cfg.get("interval", 1))
         preset = [1, 2, 5]
@@ -1714,40 +1714,41 @@ class App(tk.Tk):
                        interval_index, x=X0 + 140, y=112,
                        on_pick=self.pick_interval_at, height=28, size=10)
         self.txt(X0 + 16, 148, "间隔越大越省资源，但会漏掉更短的连接；日常 1 秒足够",
-                 9, LIGHT["faint"])
+                 TYPE["caption1"], LIGHT["faint"])
 
-        self.txt(X0 + 16, 176, "采集器", 10, LIGHT["text"])
+        self.txt(X0 + 16, 176, "采集器", TYPE["subhead"], LIGHT["text"])
         live = self.data
-        stale = live.get("error") or (live["connections"] == 0 and live["down"] == 0)
+        # same liveness rule as the rail footer: one source of truth
+        stale = live.get("error") or live.get("stale", True)
         colour = LIGHT["ok"] if not stale else LIGHT["danger"]
-        self.canvas.create_oval(X0 + 140, 180, X0 + 148, 188, fill=colour, width=0)
+        self.canvas.create_oval(X0 + 140, 181, X0 + 148, 189, fill=colour, width=0)
         self.txt(X0 + 156, 176,
                  f"运行中 · {live['connections']} 条连接" if not stale
-                 else "没有收到数据 · daemon 可能没在跑", 9, LIGHT["sub"])
+                 else "没有收到数据 · daemon 可能没在跑", TYPE["footnote"], LIGHT["sub"])
 
         # --- quota ---
         self.card(X0, 312, 690, 470)
-        self.txt(X0 + 16, 326, "额度", 11, LIGHT["sub"])
-        self.txt(X0 + 16, 352, "每月总量", 10, LIGHT["text"])
-        self.txt(674, 352, f"{cfg.get('quota_gb', 80)} GB", 9, LIGHT["sub"], anchor="ne")
-        self.txt(X0 + 16, 378, "本月已用", 10, LIGHT["text"])
+        self.txt(X0 + 16, 326, "额度", TYPE["footnote"], LIGHT["sub"])
+        self.txt(X0 + 16, 352, "每月总量", TYPE["footnote"], LIGHT["text"])
+        self.txt(674, 352, f"{cfg.get('quota_gb', 80)} GB", TYPE["caption1"], LIGHT["sub"], anchor="ne")
+        self.txt(X0 + 16, 378, "本月已用", TYPE["footnote"], LIGHT["text"])
         ratio = live["month"] / max(live["quota"], 1)
         self.txt(674, 378, f"{live['month']:.1f} GB · {ratio * 100:.0f}%", 9,
                  LIGHT["sub"], anchor="ne")
         self.bar(X0 + 16, 404, 674, 410, ratio, LIGHT["accent"])
         self.rr(X0 + 16, 422, X0 + 120, 452, 15, fill=LIGHT["card"],
                 outline=LIGHT["track"])
-        self.txt_center(X0 + 68, 437, "重置额度", 10, LIGHT["text"])
+        self.txt_center(X0 + 68, 437, "重置额度", TYPE["footnote"], LIGHT["text"])
         self.hit(X0 + 16, 422, X0 + 120, 452, self.reset_quota)
         self.rr(X0 + 130, 422, X0 + 246, 452, 15, fill=LIGHT["card"],
                 outline=LIGHT["accent"])
-        self.txt_center(X0 + 188, 437, "修改额度", 10, LIGHT["accent"])
+        self.txt_center(X0 + 188, 437, "修改额度", TYPE["footnote"], LIGHT["accent"])
         self.hit(X0 + 130, 422, X0 + 246, 452, self.ask_quota)
 
         # --- appearance ---
         self.card(702, 52, XR, 300)
-        self.txt(718, 66, "外观", 11, LIGHT["sub"])
-        self.txt(718, 92, "主题", 10, LIGHT["text"])
+        self.txt(718, 66, "外观", TYPE["footnote"], LIGHT["sub"])
+        self.txt(718, 92, "主题", TYPE["footnote"], LIGHT["text"])
         cursor = 790
         themes = ("跟随系统", "浅色", "深色")
         self.segmented("theme", list(themes), themes.index(self.theme)
@@ -1760,17 +1761,17 @@ class App(tk.Tk):
         for index, (label, key, hint) in enumerate(switches):
             y = 132 + index * 52
             on = bool(cfg.get(key, SWITCH_DEFAULTS.get(key, False)))
-            self.txt(718, y, label, 10, LIGHT["text"])
+            self.txt(718, y, label, TYPE["footnote"], LIGHT["text"])
             self.rr(1014, y - 2, 1048, y + 18, 10,
                     fill=LIGHT["accent"] if on else LIGHT["track"])
             knob = (1030 if on else 1016)
             self.canvas.create_oval(knob, y, knob + 16, y + 16, fill="#FFFFFF", width=0)
             self.hit(1010, y - 6, 1052, y + 22, lambda k=key: self.toggle_switch(k))
-            self.txt(718, y + 16, hint, 9, LIGHT["faint"])
+            self.txt(718, y + 16, hint, TYPE["caption1"], LIGHT["faint"])
 
         # --- data ---
         self.card(702, 312, XR, 470)
-        self.txt(718, 326, "数据", 11, LIGHT["sub"])
+        self.txt(718, 326, "数据", TYPE["footnote"], LIGHT["sub"])
         try:
             size_mb = config.db_path().stat().st_size / 1024 ** 2
         except Exception:
@@ -1780,18 +1781,18 @@ class App(tk.Tk):
                 ("保留", "365 天"),
                 ("导出", "CSV · 当前筛选"))):
             y = 352 + index * 26
-            self.txt(718, y, label, 10, LIGHT["text"])
-            self.txt(XR - 16, y, value, 9, LIGHT["sub"], anchor="ne")
+            self.txt(718, y, label, TYPE["footnote"], LIGHT["text"])
+            self.txt(XR - 16, y, value, TYPE["caption1"], LIGHT["sub"], anchor="ne")
 
         self.rr(718, 424, 812, 454, 15, fill=LIGHT["card"], outline=LIGHT["danger"])
-        self.txt_center(765, 439, "清空数据", 10, LIGHT["danger"])
+        self.txt_center(765, 439, "清空数据", TYPE["footnote"], LIGHT["danger"])
         self.hit(718, 424, 812, 454, self.clear_data)
-        self.txt(824, 432, "365 天记录将全部删除", 9, LIGHT["danger"])
+        self.txt(824, 432, "365 天记录将全部删除", TYPE["caption1"], LIGHT["danger"])
 
         self.txt(X0, 496,
                  "sentinel · MIT License · github.com/jinlingfang-lab/flow-sentinel",
                  10, LIGHT["sub"])
-        self.txt(X0, 518, "读取 Clash / mihomo 兼容内核的控制口", 9, LIGHT["faint"])
+        self.txt(X0, 518, "读取 Clash / mihomo 兼容内核的控制口", TYPE["caption1"], LIGHT["faint"])
         self.local_text = 1.0
 
     # --- setting actions -------------------------------------------------

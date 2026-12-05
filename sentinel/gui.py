@@ -1863,24 +1863,68 @@ class App(tk.Tk):
 
     # --- self check ------------------------------------------------------
     def capture(self):
-        """Raise the window first; otherwise the grab photographs whatever is on top."""
-        self.deiconify()
-        self.lift()
-        self.attributes("-topmost", True)
-        self.focus_force()
+        """Render the page without ever putting a window on the desktop.
+
+        The window is parked far outside every monitor and painted through
+        PrintWindow, so a background build never interrupts what the user is
+        doing.
+        """
+        self.update_idletasks()
+        self.geometry("+{}+{}".format(-32000, -32000))
         self.update()
         self.after(600, self._save_shot)
 
     def _save_shot(self):
-        from PIL import ImageGrab
+        import ctypes
+        from ctypes import wintypes
+        from PIL import Image
+
+        class BITMAPINFOHEADER(ctypes.Structure):
+            _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG),
+                        ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
+                        ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                        ("biSizeImage", wintypes.DWORD),
+                        ("biXPelsPerMeter", wintypes.LONG),
+                        ("biYPelsPerMeter", wintypes.LONG),
+                        ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+
+        class BITMAPINFO(ctypes.Structure):
+            _fields_ = [("bmiHeader", BITMAPINFOHEADER), ("bmiColors", wintypes.DWORD * 3)]
 
         self.update()
-        x, y = self.winfo_rootx(), self.winfo_rooty()
-        w, h = self.winfo_width(), self.winfo_height()
-        ImageGrab.grab(bbox=(x, y, x + w, y + h)).save(self.screenshot)
-        print(f"saved {self.screenshot}")
-        self.attributes("-topmost", False)
-        self.after(200, self.destroy)
+        user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+        hwnd = int(self.winfo_id())  # client area, without the caption
+        width, height = self.winfo_width(), self.winfo_height()
+
+        window_dc = user32.GetWindowDC(hwnd)
+        memory_dc = gdi32.CreateCompatibleDC(window_dc)
+        bitmap = gdi32.CreateCompatibleBitmap(window_dc, width, height)
+        gdi32.SelectObject(memory_dc, bitmap)
+        # 2 == PW_RENDERFULLCONTENT, needed for composited content
+        painted = user32.PrintWindow(hwnd, memory_dc, 2)
+
+        info = BITMAPINFO()
+        info.bmiHeader.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+        info.bmiHeader.biWidth = width
+        info.bmiHeader.biHeight = -height          # top-down
+        info.bmiHeader.biPlanes = 1
+        info.bmiHeader.biBitCount = 32
+        info.bmiHeader.biCompression = 0           # BI_RGB
+        buffer = ctypes.create_string_buffer(width * height * 4)
+        lines = gdi32.GetDIBits(memory_dc, bitmap, 0, height, buffer,
+                                ctypes.byref(info), 0)
+
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(memory_dc)
+        user32.ReleaseDC(hwnd, window_dc)
+
+        if not painted or lines != height:
+            print(f"headless render failed (painted={painted}, lines={lines})")
+        else:
+            Image.frombuffer("RGBA", (width, height), buffer, "raw", "BGRA", 0, 1) \
+                 .convert("RGB").save(self.screenshot)
+            print(f"saved {self.screenshot} (headless)")
+        self.after(100, self.destroy)
 
 
 def main(argv=None) -> int:

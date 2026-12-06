@@ -229,12 +229,14 @@ def load_snapshot(demo: bool = False) -> dict:
                         down=0.0, up=0.0, connections=live["connections"],
                         stale=stale, top=[], hours=[0.0] * 24, official=official)
 
-        top_rows = store.top_by(db, "process", days=1, limit=5)
-        hosts = store.top_by(db, "host", days=1, limit=5)
+        # per-process top host comes from table_rows; using a single global
+        # host here made every row display the same domain
         total_today = today_bytes or 1
-        top = [(name or "(unknown)", hosts[0][0] if hosts else "",
-                size / 1024 ** 3, size / total_today, False)
-               for name, size in top_rows]
+        top = []
+        for name, size, proxied_bytes, host, _chain, _seen in \
+                store.table_rows(db, "process", days=1, limit=5):
+            top.append((name or "(unknown)", host or "", size / 1024 ** 3,
+                        size / total_today, proxied_bytes > 0))
 
         hours = [0.0] * 24
         for (day, hour, size) in store.by_hour(db, days=1):

@@ -11,6 +11,8 @@ Version numbers follow the release tags. The binary in a release is a
   said "collector not running". The collector now probes the saved port, its
   neighbours and the usual suspects for /version, switches to whichever one
   answers like a Clash core, and saves it.
+- **Top five no longer share one host.** Every row displayed the same domain
+  because the list reused the single busiest host; each row now carries its own.
 - **Autostart works at logon.** The run entry used pythonw -m sentinel, which
   cannot import the package when Windows starts it from C:\Windows\System32.
   It now points at 

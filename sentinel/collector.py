@@ -4,7 +4,7 @@ import json
 import time
 import urllib.request
 
-from . import store
+from . import config, store
 
 
 def fetch_connections(controller: str, timeout: float = 5.0):
@@ -27,7 +27,17 @@ class Accountant:
         self.last_poll = time.time()
 
     def poll(self):
-        connections = fetch_connections(self.controller)
+        try:
+            connections = fetch_connections(self.controller)
+        except OSError:
+            # the client picks a free port when it starts, so a saved port can
+            # go stale after a restart; find the live one before giving up
+            found = config.discover_controller(self.controller)
+            if not found:
+                raise
+            self.controller = found
+            config.remember_controller(found)
+            connections = fetch_connections(self.controller)
         now = time.time()
         elapsed = max(now - self.last_poll, 1e-6)
         down_speed = up_speed = 0.0

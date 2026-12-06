@@ -3,6 +3,19 @@
 Version numbers follow the release tags. The binary in a release is a
 `--onedir` build: keep `_internal\` next to `sentinel.exe`.
 
+## 0.2.6 — 2026-12-06
+
+- **The controller port is discovered, not assumed.** The client allocates a
+  free port when it starts and it moved from 39797 to 39798 after a restart, so
+  the collector spent the day knocking on a closed door and the UI correctly
+  said "collector not running". The collector now probes the saved port, its
+  neighbours and the usual suspects for /version, switches to whichever one
+  answers like a Clash core, and saves it.
+- **Autostart works at logon.** The run entry used pythonw -m sentinel, which
+  cannot import the package when Windows starts it from C:\Windows\System32.
+  It now points at 
+un_daemon.py, which fixes sys.path itself.
+
 ## 0.2.5 — 2026-12-05
 
 - **The autostart switch was fake.** It stored utostart: true in the config

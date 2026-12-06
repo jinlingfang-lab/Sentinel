@@ -88,6 +88,11 @@ def autostart_command() -> list:
         return [sys.executable, "daemon", "--quiet"]
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     runner = pythonw if pythonw.exists() else Path(sys.executable)
+    # at logon the working directory is System32, so -m sentinel fails:
+    # a tiny launcher fixes sys.path itself and works from anywhere
+    launcher = Path(__file__).resolve().parent.parent / "run_daemon.py"
+    if launcher.exists():
+        return [str(runner), str(launcher)]
     return [str(runner), "-m", "sentinel", "daemon", "--quiet"]
 
 
@@ -127,3 +132,57 @@ def set_autostart(enabled: bool) -> bool:
         return autostart_enabled() == enabled
     except OSError:
         return False
+
+
+# --- controller discovery ---------------------------------------------------
+# The client picks a free port at start-up, so the value saved yesterday can be
+# wrong today: 39797 became 39798 after a restart. Ask each candidate for
+# /version and keep the one that answers like a Clash core.
+
+def probe_controller(url: str, timeout: float = 1.5) -> bool:
+    import json
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/version", timeout=timeout) as reply:
+            payload = json.loads(reply.read(512).decode("utf-8", "replace"))
+        return isinstance(payload, dict) and ("version" in payload or payload.get("meta"))
+    except Exception:
+        return False
+
+
+def controller_candidates(preferred: str) -> list:
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(preferred or "http://127.0.0.1:39797")
+    host = parts.hostname or "127.0.0.1"
+    try:
+        base = parts.port or 39797
+    except ValueError:
+        base = 39797
+    ports = []
+    for delta in range(0, 13):
+        ports += [base + delta, base - delta]
+    ports += [9090, 9097, 9091, 6170, 9092]
+    seen = set()
+    ordered = []
+    for port in ports:
+        if port in seen or not (1 <= port <= 65535):
+            continue
+        seen.add(port)
+        ordered.append(f"{parts.scheme or 'http'}://{host}:{port}")
+    return ordered
+
+
+def discover_controller(preferred: str) -> str | None:
+    for url in controller_candidates(preferred):
+        if probe_controller(url):
+            return url
+    return None
+
+
+def remember_controller(url: str) -> None:
+    config = load_config()
+    if config.get("controller") != url:
+        config["controller"] = url
+        save_config(config)

@@ -8,8 +8,54 @@ from . import config, store
 
 
 def fetch_connections(controller: str, timeout: float = 5.0):
-    with urllib.request.urlopen(controller + "/connections", timeout=timeout) as response:
-        return json.load(response)["connections"]
+    with urllib.request.urlopen(controller.rstrip("/") + "/connections", timeout=timeout) as response:
+        return json.load(response).get("connections") or []
+
+
+def fetch_live_connections(controller: str, timeout: float = 3.0) -> list[dict]:
+    """Fetch active connections safely for the Live Connections UI."""
+    try:
+        return fetch_connections(controller, timeout=timeout)
+    except Exception:
+        return []
+
+
+def close_connection(controller: str, conn_id: str, timeout: float = 3.0) -> bool:
+    """Close a single active connection via the Clash/mihomo DELETE API."""
+    if not conn_id:
+        return False
+    url = f"{controller.rstrip('/')}/connections/{conn_id}"
+    req = urllib.request.Request(url, method="DELETE")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return 200 <= getattr(resp, "status", 200) < 300
+    except Exception:
+        return False
+
+
+def fetch_core_info(controller: str, timeout: float = 2.0) -> dict:
+    """Query core name, version, and routing mode from /version and /configs."""
+    base = controller.rstrip("/")
+    info = {"name": "mihomo", "version": "", "mode": "", "label": "mihomo · 运行中"}
+    try:
+        with urllib.request.urlopen(base + "/version", timeout=timeout) as resp:
+            ver = json.loads(resp.read(1024).decode("utf-8", "replace"))
+        if isinstance(ver, dict):
+            info["version"] = str(ver.get("version") or "")
+            info["name"] = "mihomo" if ver.get("meta") else "clash"
+    except Exception:
+        pass
+    try:
+        with urllib.request.urlopen(base + "/configs", timeout=timeout) as resp:
+            cfg = json.loads(resp.read(4096).decode("utf-8", "replace"))
+        if isinstance(cfg, dict):
+            mode = str(cfg.get("mode") or "").lower()
+            info["mode"] = mode
+            mode_cn = {"rule": "规则模式", "global": "全局模式", "direct": "直连模式"}.get(mode, mode or "运行中")
+            info["label"] = f"{info['name']} · {mode_cn}"
+    except Exception:
+        pass
+    return info
 
 
 class Accountant:
@@ -24,6 +70,7 @@ class Accountant:
         self.db = db
         self.controller = controller
         self.seen = {}
+        self._seeded = False
         self.last_poll = time.time()
 
     def poll(self):
@@ -42,6 +89,19 @@ class Accountant:
         elapsed = max(now - self.last_poll, 1e-6)
         down_speed = up_speed = 0.0
         current = {}
+
+        if not self._seeded:
+            for item in connections:
+                identifier = str(item.get("id"))
+                down = int(item.get("download") or 0)
+                up = int(item.get("upload") or 0)
+                current[identifier] = (down, up)
+            self.seen = current
+            self._seeded = True
+            self.last_poll = now
+            store.set_live(self.db, 0.0, 0.0, len(connections))
+            self.db.commit()
+            return len(connections), 0.0, 0.0
 
         for item in connections:
             identifier = str(item.get("id"))

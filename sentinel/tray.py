@@ -67,7 +67,7 @@ class WNDCLASSEXW(ctypes.Structure):
 class Tray:
     """Icon in the notification area with an open/quit menu."""
 
-    def __init__(self, icon_path: str, tooltip: str, on_open, on_quit):
+    def __init__(self, icon_path: str, tooltip: str, on_open, on_quit, on_sync=None):
         self.user32 = ctypes.windll.user32
         self.shell32 = ctypes.windll.shell32
         self.kernel32 = ctypes.windll.kernel32
@@ -75,6 +75,7 @@ class Tray:
         self.tooltip = tooltip[:127]
         self.on_open = on_open
         self.on_quit = on_quit
+        self.on_sync = on_sync
         self.hwnd = None
         self.hicon = None
         self._pid = 0
@@ -125,7 +126,7 @@ class Tray:
                                         name="sentinel-tray")
         self._thread.start()
         self._ready.wait(timeout=3)
-        return bool(self.hwnd)
+        return bool(self.hwnd) and not self.error
 
     def stop(self) -> None:
         self._stopping = True
@@ -144,6 +145,16 @@ class Tray:
         except Exception:
             return False
 
+    def update_tooltip(self, text: str) -> None:
+        if not self.hwnd or self._stopping:
+            return
+        self.tooltip = (text or "")[:127]
+        try:
+            self._nid.szTip = self.tooltip
+            self.shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(self._nid))
+        except Exception:
+            pass
+
     def readd(self) -> bool:
         if not self.hwnd:
             return False
@@ -160,7 +171,12 @@ class Tray:
         so only an explicit stop counts as dead. Explorer restarts are handled by
         the TaskbarCreated broadcast, which re-adds the icon.
         """
-        return bool(self.hwnd) and not self._stopping
+        return (
+            bool(self.hwnd)
+            and not self._stopping
+            and not self.error
+            and bool(self._thread and self._thread.is_alive())
+        )
 
     # --- internals ------------------------------------------------------
     def _run(self) -> None:
@@ -179,6 +195,12 @@ class Tray:
                 self.user32.DispatchMessageW(ctypes.byref(msg))
         except Exception as exc:
             self.error = repr(exc)
+            if self.hwnd:
+                try:
+                    self.user32.DestroyWindow(self.hwnd)
+                except Exception:
+                    pass
+                self.hwnd = None
         finally:
             self._ready.set()
 
@@ -235,6 +257,8 @@ class Tray:
                 self.on_open()
             elif choice == 2:
                 self.on_quit()
+            elif choice == 3 and self.on_sync:
+                self.on_sync()
             return 0
         if msg == WM_DESTROY:
             self.user32.PostQuitMessage(0)
@@ -247,6 +271,8 @@ class Tray:
     def _popup(self, hwnd) -> None:
         menu = self.user32.CreatePopupMenu()
         self.user32.AppendMenuW(menu, MF_STRING, 1, "打开窗口")
+        if self.on_sync:
+            self.user32.AppendMenuW(menu, MF_STRING, 3, "立即同步官方额度")
         self.user32.AppendMenuW(menu, MF_STRING, 2, "退出 sentinel")
         point = wintypes.POINT()
         self.user32.GetCursorPos(ctypes.byref(point))

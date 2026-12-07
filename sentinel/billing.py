@@ -32,8 +32,11 @@ def _state_file() -> tuple:
     if override:
         return "custom", Path(override)
     for source, path in CANDIDATES:
-        if path and path.exists():
-            return source, path
+        try:
+            if path and path.exists():
+                return source, path
+        except OSError:
+            continue
     return None, None
 
 
@@ -60,7 +63,10 @@ def read() -> dict:
     if used < 0 or total <= 0:
         return {}
 
-    mtime = path.stat().st_mtime
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
     record_sync(mtime, used)
 
     return {

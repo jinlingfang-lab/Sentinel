@@ -145,9 +145,11 @@ def main(argv=None) -> int:
 
     p_gui = sub.add_parser("gui", help="open the small status window")
     p_gui.add_argument("--screenshot", default=None, help="save a PNG then exit")
-    p_gui.add_argument("--page", default="仪表盘", choices=["仪表盘", "记录", "设置"])
+    p_gui.add_argument("--page", default="仪表盘",
+                       choices=["仪表盘", "实时", "实时连接", "记录", "流量记录", "设置", "系统设置"])
     p_gui.add_argument("--chart", default="live", choices=["live", "24h"])
     p_gui.add_argument("--scale", type=float, default=None)
+    p_gui.add_argument("--theme", default=None, choices=["dark", "light", "auto"])
     p_gui.add_argument("--demo", action="store_true")
 
     args = parser.parse_args(argv)
@@ -177,6 +179,8 @@ def main(argv=None) -> int:
             argv += ["--screenshot", args.screenshot]
         if args.scale:
             argv += ["--scale", str(args.scale)]
+        if args.theme:
+            argv += ["--theme", args.theme]
         if args.demo:
             argv += ["--demo"]
         return gui.main(argv)

@@ -45,6 +45,10 @@ DEFAULT_CONFIG = {
     "raw_keep_days": 7,
     "currency": "GB",
     "quota_gb": 80,
+    "theme": "跟随系统",
+    "topmost": False,
+    "close_quits": False,
+    "quota_warn_pct": 80,
 }
 
 

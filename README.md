@@ -13,7 +13,7 @@ connection table once a second and keeps the answer.
 Python 3.13 · Windows · Tkinter + Pillow · SQLite · MIT · one dependency: Pillow
 ```
 
-**Latest build: [v0.2.1](../../releases/latest)** · [Changelog](CHANGELOG.md) — do not
+**Latest build: [v0.3.0](../../releases/latest)** · [Changelog](CHANGELOG.md) — do not
 use v0.1.0, its collector never starts.
 
 ---
@@ -39,7 +39,7 @@ forgets them the moment they close. Sentinel records all three axes together:
 | Axis | Example |
 | --- | --- |
 | process | `chrome.exe`, `Doubao.exe` |
-| host | `urllmage.cc`, `youtube.com` |
+| host | `youtube.com`, `mcs.doubao.com` |
 | outbound | `HK-01 · GEOSITE:youtube` (proxied) vs `DIRECT · GEOIP:CN` |
 
 The headline number is not estimated. It is read from the provider's own answer,
@@ -48,29 +48,38 @@ it so you can see *why* the number moved.
 
 ## What it does
 
-- **Dashboard** — the provider's plan usage as the headline (used / total, days
-  left, reset day), today's local total split into proxied and direct, a
-  60-second live curve with an auto-scaling axis, and the top five consumers for
-  the day.
-- **Records** — the same accounting over today / week / month / year, filterable
-  by process or host and by proxied or direct, sortable, scrollable to the last
-  row, exportable to CSV.
-- **Settings** — collector interval, theme, close-to-tray behaviour, and a manual
-  plan size used only when the client exposes no official figures.
+- **Dashboard (`仪表盘`)** — the provider's plan usage as the headline (used / total,
+  burn-rate projection, days left, reset day, one-click sync), today's local
+  total with yesterday comparison and proxied/direct split, an interactive
+  2×-supersampled live rate / 24-hour distribution chart with hover HUD tooltips,
+  and the top five consumers for the day (click any row for details).
+- **Live Connections (`实时连接`)** — real-time view of active connections with
+  per-connection speed, matched rule, outbound badge, instant keyword search,
+  proxied/direct/active-only filters, pause/resume, and one-click disconnect.
+- **Records (`流量记录`)** — historical accounting over today / week / month / year
+  across **Process / Host / Node** dimensions, instant search, proxied/direct
+  filters, sortable columns, clipped smooth scrolling, per-entity 24-hour trend
+  detail view, and CSV export.
+- **Settings (`设置`)** — controller URL editor & auto-discovery, hot-reloaded
+  collector interval, daemon launcher, theme (`跟随系统` / `浅色` / `深色`),
+  always-on-top, close-to-tray, Windows autostart, quota warning threshold, and
+  live speed/quota tray tooltip.
+- **Keyboard shortcuts** — `1`–`4` switch tabs, `Ctrl+F` focuses search,
+  `Ctrl+R` refreshes, `Esc` returns / clears search / minimizes, `Ctrl+Q` quits.
 
-| Records | Settings |
-| --- | --- |
-| ![records](docs/screenshot-records.png) | ![settings](docs/screenshot-settings.png) |
+| Live Connections | Records | Settings |
+| --- | --- | --- |
+| ![live](docs/screenshot-live.png) | ![records](docs/screenshot-records.png) | ![settings](docs/screenshot-settings.png) |
 
 Everything is drawn on a Tkinter canvas with Pillow: shapes are rendered at 4×
-and downsampled, text is drawn by Pillow rather than Tk so it stays crisp on
-high-DPI displays without colour fringing.
+and downsampled, charts at 2×, and text is drawn by Pillow rather than Tk so it
+stays crisp on high-DPI displays without colour fringing.
 
 ## Install
 
 ### Prebuilt binary
 
-Download `Sentinel-<version>-win64.zip` from [Releases](../../releases/latest),
+Download `Sentinel-0.3.0-win64.zip` from [Releases](../../releases/latest),
 unzip it anywhere and run `sentinel.exe`. Keep `_internal\` next to the
 executable — it is a `--onedir` build. The collector starts with the window;
 there is no installer and no administrator prompt. Data lives in
@@ -91,7 +100,7 @@ text. It is bundled in the prebuilt binary, so a download needs nothing else.
 
 ```powershell
 pip install pyinstaller
-python build.py               # writes dist\sentinel\sentinel.exe (onedir, what the releases ship)
+python build.py               # writes dist\sentinel\sentinel.exe + dist\Sentinel-<ver>-win64.zip (with PE publisher metadata)
 python build.py --onefile     # writes dist\sentinel.exe (single file, slower start)
 ```
 
@@ -103,11 +112,13 @@ python build.py --onefile     # writes dist\sentinel.exe (single file, slower st
 | `python -m sentinel daemon` | headless collector (single instance) |
 | `python -m sentinel report` | summary on the command line |
 | `python -m sentinel report --days 7 --proxied-only` | quota-relevant totals only |
+| `python -m sentinel sync` | check client subscription refresh intervals |
 | `python -m sentinel config --set quota_gb 400` | change the plan size |
 | `python -m sentinel config --set controller http://127.0.0.1:9090` | point at another core |
 
-The GUI accepts `--screenshot out.png` (renders once and exits, used by the test
-harness) and `--scale 1.5` to force a DPI factor.
+The GUI accepts `--screenshot out.png` (renders once and exits), `--page`
+(`仪表盘` / `实时连接` / `记录` / `设置`), `--theme` (`dark` / `light` / `auto`),
+`--demo`, and `--scale 1.5` to force a DPI factor.
 
 ## How it works
 
@@ -115,23 +126,26 @@ harness) and `--scale 1.5` to force a DPI factor.
 sentinel/
   collector.py   poll GET /connections, diff per-connection byte counters
   store.py       SQLite: hourly(day, hour, process, host, chain, bytes)
-  daemon.py      background collector, one instance via an OS file lock
-  gui.py         canvas UI: dashboard / records / settings
+  daemon.py      background collector, OS file lock, hot-reloads config.json
   billing.py     the provider's plan usage, read from the client's own cache
-  tray.py        Shell_NotifyIcon tray icon
+  nudge.py       non-focus-stealing client refresh helper for quota sync
+  formatters.py  byte, speed, axis, and relative-time formatting helpers
+  tray.py        Shell_NotifyIcon tray icon with live speed/quota tooltip
   cli.py         command line entry point
+  gui.py         GUI entry facade
+  ui/            modular Canvas + Pillow UI engine (theme, anim, renderer, pages)
 ```
 
 The core reports a monotonically growing `download` / `upload` counter per
-connection id. Sentinel remembers the previous value for every id, adds the
-difference to the current hour's bucket, and drops ids that disappeared. That
-makes accounting independent of polling jitter: a slow poll produces one large
-delta, not a lost sample.
+connection id. Sentinel seeds existing connections on startup and records the
+delta between polls into the current hour's bucket, dropping ids that
+disappeared. That avoids startup spikes and keeps accounting independent of
+polling jitter.
 
 ```
 hourly(day, hour, process, host, chain, bytes)   -- the ledger
 live(ts, down_bps, up_bps, connections)          -- single row for the UI
-meta(key, value)                                 -- quota, theme, flags
+meta(key, value)                                 -- quota, core info, flags
 ```
 
 The collector and the window are separate processes, so closing the window does
@@ -140,7 +154,7 @@ immediately; if the window is opened while the collector is already running, it
 attaches to it.
 
 **Direct vs proxied** is decided from the connection's `chains`: an empty chain
-means the connection never entered the proxy, otherwise the last node counts as
+or one containing `DIRECT` counts as direct, otherwise the last node counts as
 proxied.
 
 ### Plan usage comes from the client, not from arithmetic
@@ -157,10 +171,10 @@ siblings) cache the provider's answer in
 }
 ```
 
-`sentinel/billing.py` reads **four whitelisted fields** and nothing else. That
+`sentinel/billing.py` reads **five whitelisted fields** and nothing else. That
 same file also holds the account e-mail, password and subscription URL; none of
 them is copied, logged or cached. When the file is absent the headline falls
-back to local accounting and is labelled `本机本月 · 非计费口径`, so a local
+back to local accounting and is labelled `本机本月 · 本地统计`, so a local
 guess can never masquerade as an invoice.
 
 ## Data and privacy
@@ -181,8 +195,8 @@ guess can never masquerade as an invoice.
 | Bitz Net and other mihomo-based clients | works — this project was written for one |
 | NordVPN / ExpressVPN and similar | not supported, they expose no local API |
 
-The default controller is `http://127.0.0.1:39797`. Enable *External
-Controller* in the client if it is off.
+The default controller is `http://127.0.0.1:39797` (auto-discovers port changes).
+Enable *External Controller* in the client if it is off.
 
 ## Limits, stated plainly
 
@@ -192,17 +206,10 @@ Controller* in the client if it is off.
 - Traffic that bypasses the core entirely (for example a TUN-less direct route)
   is invisible to this design by definition.
 - The official plan figure is a snapshot: it is only as fresh as the last time
-  the client refreshed its own subscription. Refresh there and this window
-  follows within a second.
+  the client refreshed its own subscription. Refresh there (or click **同步官方额度**
+  when the client is open/stopped) and this window follows within a second.
 - Clients that do not cache `subscription_info` get the manual plan size and a
-  `本机统计` label instead of an official number.
-
-## Roadmap
-
-- Per-node latency from `/proxies`
-- Rules-level breakdown (which rule spent the quota)
-- A proper installer (the release is a zip you unzip by hand)
-- A backend that works without a proxy API (process totals only)
+  `本机本月 · 本地统计` label instead of an official number.
 
 ## License
 

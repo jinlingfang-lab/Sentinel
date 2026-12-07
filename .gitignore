@@ -21,8 +21,9 @@ sentinel.lnk
 .idea/
 *.log
 
-# only the three product screenshots under docs/ are committed
+# only the four product screenshots under docs/ are committed
 docs/*.png
 !docs/screenshot-dashboard.png
+!docs/screenshot-live.png
 !docs/screenshot-records.png
 !docs/screenshot-settings.png

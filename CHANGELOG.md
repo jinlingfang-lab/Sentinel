@@ -3,6 +3,41 @@
 Version numbers follow the release tags. The binary in a release is a
 `--onedir` build: keep `_internal\` next to `sentinel.exe`.
 
+## 0.3.0 — 2026-12-07
+
+- **Full UI & UX overhaul (`sentinel/ui/`).** Refactored the monolithic 2,060-line
+  `gui.py` into a modular UI engine (`theme.py`, `anim.py`, `renderer.py`,
+  `widgets.py`, `win32.py`, `app.py`, `pages/*`) on a `1140x680` layout with
+  crisp 1px card borders, layered dark/light palettes, Segoe UI numerals paired
+  with Microsoft YaHei UI, baseline-aligned metrics, and pixel-accurate `…`
+  truncation.
+- **Fluid 60fps micro-animations & interactive charts.** Added a coalesced cubic
+  ease-out animator for sliding segmented thumbs, animated toggle switches with
+  track color interpolation, smooth wheel scrolling with clipped table viewports,
+  and 2x-supersampled gradient area / rounded bar charts with hover crosshairs
+  and floating HUD tooltips.
+- **New Live Connections page (`实时连接`).** Inspect active `/connections` in
+  real time, filter by proxy/direct or active speed, search by process/host/rule/
+  node, pause/resume updates, and close individual connections (`DELETE /connections/{id}`).
+- **Records & Detail upgrades (`记录`).** Added a third `节点` (Node/Outbound)
+  dimension alongside `进程` and `域名`, instant keyword search, clipped table
+  viewport, and a 24-hour distribution mini-chart + breakdown in Detail view for
+  all three dimensions.
+- **Settings 2×2 redesign (`设置`).** Added controller URL editing and one-click
+  port discovery, wired Bitz Net official quota sync (`nudge.py`), daemon start
+  button when stopped, configurable quota warning threshold (`70%`/`80%`/`90%`),
+  keyboard shortcuts (`1`–`4`, `Ctrl+F`, `Ctrl+R`, `Esc`, `Ctrl+Q`), and dynamic
+  live speed/quota tray tooltips.
+- **Collector & daemon improvements.** Fixed the initial-poll byte spike in
+  `Accountant.poll()` by seeding existing connections first, added live config
+  hot-reload and capped backoff in `daemon.py`, reduced 1Hz GUI polling overhead
+  by caching heavy SQLite aggregates for 5s, and isolated `billing.read()` errors
+  from database status.
+- **Packaging with Windows Publisher metadata.** `build.py` now embeds PE
+  version/publisher info (`CompanyName = jinlingfang-lab`), bundles `assets/`
+  cleanly via `sys._MEIPASS`, defaults `sentinel.exe` to launching the GUI, and
+  produces `dist/Sentinel-0.3.0-win64.zip`.
+
 ## 0.2.6 — 2026-12-06
 
 - **The controller port is discovered, not assumed.** The client allocates a
